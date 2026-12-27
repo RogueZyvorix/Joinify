@@ -3,7 +3,8 @@
   "package": "com.roguezyvorix.zyconnect.mixin",
   "compatibilityLevel": "${java}",
   "client": [
-    "client.PauseScreenMixin"
+    "client.PauseScreenMixin",
+    "client.TitleScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 1

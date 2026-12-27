@@ -7,17 +7,19 @@ import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class ZyconnectScreen extends Screen {
-    private static final int PANEL_WIDTH = 240;
+    private static final int SIDEBAR_WIDTH = 240;
     private static final int HEADER_HEIGHT = 28;
     private static final int ROW_HEIGHT = 20;
     private static final int BUTTON_HEIGHT = 18;
     private static final int STATUS_HEIGHT = 28;
     private static final int PADDING = 8;
 
-    private static final int COLOR_DIM = 0x88000000;
+    private static final int COLOR_DIM = 0xAA000000;
     private static final int COLOR_PANEL_BG = 0xF010141A;
     private static final int COLOR_PANEL_BORDER = 0xFF2DD4A8;
     private static final int COLOR_HEADER_BG = 0xFF162028;
@@ -32,19 +34,56 @@ public class ZyconnectScreen extends Screen {
     private static final int COLOR_ERROR = 0xFFFF6B6B;
     private static final int COLOR_BUTTON_BG = 0xFF22303A;
     private static final int COLOR_BUTTON_HOVER = 0xFF2C3E4A;
+    private static final int COLOR_INPUT_BG = 0xFF0D1117;
+
+    private enum Tab {
+        FRIENDS,
+        PENDING
+    }
+
+    private enum Focus {
+        NONE,
+        ADD_FRIEND,
+        CHAT
+    }
+
+    private static class ChatMessage {
+        final String sender;
+        final String text;
+
+        ChatMessage(String sender, String text) {
+            this.sender = sender;
+            this.text = text;
+        }
+    }
+
+    private static class PendingRequest {
+        final String name;
+
+        PendingRequest(String name) {
+            this.name = name;
+        }
+    }
 
     private final Screen parent;
     private final List<FriendEntry> friends = new ArrayList<>();
+    private final List<PendingRequest> pendingRequests = new ArrayList<>();
+    private final Map<String, List<ChatMessage>> chatHistory = new HashMap<>();
     private int selectedIndex = -1;
+    private Tab activeTab = Tab.FRIENDS;
+    private Focus focus = Focus.NONE;
     private String statusText = "Ready";
     private boolean statusError = false;
     private boolean addingFriend = false;
     private String addFriendInput = "";
+    private String chatInput = "";
 
     public ZyconnectScreen(Screen parent) {
         super(Component.literal("Zyconnect"));
         this.parent = parent;
         loadDummyFriends();
+        loadDummyPending();
+        seedDummyChats();
     }
 
     private void loadDummyFriends() {
@@ -55,108 +94,281 @@ public class ZyconnectScreen extends Screen {
         selectedIndex = -1;
     }
 
+    private void loadDummyPending() {
+        pendingRequests.clear();
+        pendingRequests.add(new PendingRequest("Deni"));
+    }
+
+    private void seedDummyChats() {
+        chatHistory.clear();
+        chatHistory.put("Alex", new ArrayList<>(List.of(
+                new ChatMessage("Alex", "Hey!"),
+                new ChatMessage("You", "Siap, ayo main."),
+                new ChatMessage("Alex", "Gas join!")
+        )));
+        chatHistory.put("Bima", new ArrayList<>(List.of(
+                new ChatMessage("Bima", "Lagi offline dulu ya."),
+                new ChatMessage("You", "Oke, kabarin kalau on.")
+        )));
+        chatHistory.put("Citra", new ArrayList<>(List.of(
+                new ChatMessage("Citra", "Halo!"),
+                new ChatMessage("You", "Hai Citra, siap?")
+        )));
+    }
+
+    private boolean isFullScreenMode() {
+        return this.minecraft != null && this.minecraft.level == null;
+    }
+
     @Override
     public boolean isPauseScreen() {
         return false;
     }
 
     private int panelLeft() {
-        return this.width - PANEL_WIDTH;
+        return isFullScreenMode() ? 0 : this.width - SIDEBAR_WIDTH;
+    }
+
+    private int panelWidth() {
+        return isFullScreenMode() ? this.width : SIDEBAR_WIDTH;
     }
 
     @Override
     public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
-        context.fill(0, 0, this.width, this.height, COLOR_DIM);
+        if (isFullScreenMode()) {
+            renderFullScreen(context, mouseX, mouseY);
+        } else {
+            renderSidebar(context, mouseX, mouseY);
+        }
+    }
+
+    private void renderSidebar(GuiGraphics context, int mouseX, int mouseY) {
+        context.fill(0, 0, this.width, this.height, 0x88000000);
 
         int left = panelLeft();
         int right = this.width;
         int top = 0;
         int bottom = this.height;
 
-        // Panel background and border
         context.fill(left, top, right, bottom, COLOR_PANEL_BG);
         context.fill(left, top, left + 1, bottom, COLOR_PANEL_BORDER);
 
-        // Header
+        drawHeader(context, mouseX, mouseY, left, top, right);
+
+        int listTop = top + HEADER_HEIGHT + PADDING;
+        context.drawString(this.font, "Teman", left + PADDING, listTop, COLOR_MUTED, true);
+
+        int rowY = listTop + 12;
+        int listBottom = bottom - STATUS_HEIGHT - PADDING - (addingFriend ? 76 : 44);
+        renderFriendList(context, mouseX, mouseY, left, right, rowY, listBottom);
+
+        int controlsY = bottom - STATUS_HEIGHT - PADDING - (addingFriend ? 76 : 44);
+        if (addingFriend) {
+            drawAddFriendInput(context, mouseX, mouseY, left, right, controlsY);
+        }
+
+        int buttonsY2 = bottom - STATUS_HEIGHT - PADDING - 18;
+        int buttonsY1 = buttonsY2 - 22;
+        int halfW = (SIDEBAR_WIDTH - PADDING * 2 - 6) / 2;
+        drawButton(context, mouseX, mouseY, left + PADDING, buttonsY1, halfW, BUTTON_HEIGHT, "Add Friend");
+        drawButton(context, mouseX, mouseY, left + PADDING + halfW + 6, buttonsY1, halfW, BUTTON_HEIGHT, "Refresh");
+        drawButton(context, mouseX, mouseY, left + PADDING, buttonsY2, halfW, BUTTON_HEIGHT, "Join");
+        drawButton(context, mouseX, mouseY, left + PADDING + halfW + 6, buttonsY2, halfW, BUTTON_HEIGHT, "Invite");
+
+        drawStatusBar(context, left, right, bottom);
+    }
+
+    private void renderFullScreen(GuiGraphics context, int mouseX, int mouseY) {
+        context.fill(0, 0, this.width, this.height, COLOR_DIM);
+
+        int margin = 12;
+        int left = margin;
+        int right = this.width - margin;
+        int top = margin;
+        int bottom = this.height - margin;
+
+        context.fill(left, top, right, bottom, 0xEE101418);
+        context.fill(left, top, right, top + 1, COLOR_PANEL_BORDER);
+        context.fill(left, bottom - 1, right, bottom, COLOR_PANEL_BORDER);
+        context.fill(left, top, left + 1, bottom, COLOR_PANEL_BORDER);
+        context.fill(right - 1, top, right, bottom, COLOR_PANEL_BORDER);
+
+        drawHeader(context, mouseX, mouseY, left, top, right);
+
+        int contentTop = top + HEADER_HEIGHT + PADDING;
+        int contentBottom = bottom - STATUS_HEIGHT - PADDING;
+        int leftColW = 260;
+        int leftColLeft = left + PADDING;
+        int leftColRight = leftColLeft + leftColW;
+        int rightColLeft = leftColRight + 10;
+        int rightColRight = right - PADDING;
+
+        // Divider
+        context.fill(leftColRight + 4, contentTop - 2, leftColRight + 5, contentBottom, 0xFF2A3440);
+
+        renderLeftColumn(context, mouseX, mouseY, leftColLeft, leftColRight, contentTop, contentBottom);
+        renderChatColumn(context, mouseX, mouseY, rightColLeft, rightColRight, contentTop, contentBottom);
+
+        drawStatusBar(context, left, right, bottom);
+    }
+
+    private void drawHeader(GuiGraphics context, int mouseX, int mouseY, int left, int top, int right) {
         context.fill(left, top, right, top + HEADER_HEIGHT, COLOR_HEADER_BG);
         context.fill(left, top + HEADER_HEIGHT - 1, right, top + HEADER_HEIGHT, COLOR_PANEL_BORDER);
         context.drawString(this.font, "Zyconnect", left + PADDING, top + 10, COLOR_ACCENT, true);
 
-        // Close button [X]
         int closeX = right - PADDING - 12;
         int closeY = top + 8;
         boolean closeHover = isHovering(mouseX, mouseY, closeX - 2, closeY - 2, 14, 14);
         context.drawString(this.font, "X", closeX, closeY, closeHover ? COLOR_ERROR : COLOR_TEXT, true);
+    }
 
-        // Section label
-        int listTop = top + HEADER_HEIGHT + PADDING;
-        context.drawString(this.font, "Teman", left + PADDING, listTop, COLOR_MUTED, true);
+    private void renderLeftColumn(GuiGraphics context, int mouseX, int mouseY, int left, int right, int top, int bottom) {
+        // Tabs
+        int tabW = (right - left - 6) / 2;
+        drawTab(context, mouseX, mouseY, left, top, tabW, BUTTON_HEIGHT, "Friends", activeTab == Tab.FRIENDS);
+        drawTab(context, mouseX, mouseY, left + tabW + 6, top, tabW, BUTTON_HEIGHT, "Pending", activeTab == Tab.PENDING);
 
-        // Friend list
-        int rowY = listTop + 12;
-        int listBottom = bottom - STATUS_HEIGHT - PADDING - (addingFriend ? 54 : 28);
-        if (friends.isEmpty()) {
-            context.drawString(this.font, "Belum ada teman", left + PADDING, rowY + 4, COLOR_MUTED, true);
+        int listTop = top + BUTTON_HEIGHT + 10;
+        int addAreaHeight = addingFriend ? 54 : 22;
+        int listBottom = bottom - addAreaHeight;
+
+        if (activeTab == Tab.FRIENDS) {
+            context.drawString(this.font, "Teman", left, listTop - 10, COLOR_MUTED, true);
+            renderFriendList(context, mouseX, mouseY, left - PADDING, right + PADDING, listTop, listBottom);
         } else {
-            for (int i = 0; i < friends.size(); i++) {
-                int y = rowY + i * ROW_HEIGHT;
-                if (y + ROW_HEIGHT > listBottom) {
-                    break;
-                }
-                FriendEntry friend = friends.get(i);
-                boolean selected = i == selectedIndex;
-                boolean hover = isHovering(mouseX, mouseY, left + PADDING, y, PANEL_WIDTH - PADDING * 2, ROW_HEIGHT - 2);
-                int rowColor = selected ? COLOR_ROW_SELECTED : (hover ? COLOR_ROW_HOVER : COLOR_ROW_BG);
-                context.fill(left + PADDING, y, right - PADDING, y + ROW_HEIGHT - 2, rowColor);
-                if (selected) {
-                    context.fill(left + PADDING, y, left + PADDING + 2, y + ROW_HEIGHT - 2, COLOR_ACCENT);
-                }
+            context.drawString(this.font, "Permintaan masuk", left, listTop - 10, COLOR_MUTED, true);
+            renderPendingList(context, mouseX, mouseY, left, right, listTop, listBottom);
+        }
 
-                int dotColor = friend.isOnline() ? COLOR_ONLINE : COLOR_OFFLINE;
-                context.fill(left + PADDING + 6, y + 6, left + PADDING + 10, y + 10, dotColor);
-                context.drawString(this.font, friend.getName(), left + PADDING + 16, y + 5, COLOR_TEXT, true);
+        int controlsY = bottom - addAreaHeight;
+        if (addingFriend) {
+            drawAddFriendInput(context, mouseX, mouseY, left - PADDING, right + PADDING, controlsY);
+        }
+        int addBtnY = bottom - 18;
+        drawButton(context, mouseX, mouseY, left, addBtnY, 90, BUTTON_HEIGHT, "Add Friend");
+        drawButton(context, mouseX, mouseY, left + 96, addBtnY, 70, BUTTON_HEIGHT, "Refresh");
+    }
 
-                String state = friend.isOnline() ? "Online" : "Offline";
-                int stateWidth = this.font.width(state);
-                context.drawString(this.font, state, right - PADDING - stateWidth - 4, y + 5, friend.isOnline() ? COLOR_ONLINE : COLOR_OFFLINE, true);
+    private void renderPendingList(GuiGraphics context, int mouseX, int mouseY, int left, int right, int rowY, int listBottom) {
+        if (pendingRequests.isEmpty()) {
+            context.drawString(this.font, "Tidak ada permintaan", left, rowY + 4, COLOR_MUTED, true);
+            return;
+        }
+        for (int i = 0; i < pendingRequests.size(); i++) {
+            int y = rowY + i * (ROW_HEIGHT + 4);
+            if (y + ROW_HEIGHT > listBottom) {
+                break;
+            }
+            PendingRequest req = pendingRequests.get(i);
+            boolean hover = isHovering(mouseX, mouseY, left, y, right - left, ROW_HEIGHT + 2);
+            context.fill(left, y, right, y + ROW_HEIGHT + 2, hover ? COLOR_ROW_HOVER : COLOR_ROW_BG);
+            context.drawString(this.font, req.name, left + 6, y + 6, COLOR_TEXT, true);
+
+            int declineW = 50;
+            int acceptW = 46;
+            int declineX = right - declineW - 2;
+            int acceptX = declineX - acceptW - 4;
+            drawSmallButton(context, mouseX, mouseY, acceptX, y + 2, acceptW, 16, "Accept");
+            drawSmallButton(context, mouseX, mouseY, declineX, y + 2, declineW, 16, "Decline");
+        }
+    }
+
+    private void renderChatColumn(GuiGraphics context, int mouseX, int mouseY, int left, int right, int top, int bottom) {
+        FriendEntry selected = getSelectedFriend();
+        String title = selected == null ? "Chat" : "Chat - " + selected.getName();
+        context.drawString(this.font, title, left, top, COLOR_MUTED, true);
+
+        int chatTop = top + 12;
+        int inputY = bottom - 20;
+        int chatBottom = inputY - 8;
+
+        context.fill(left, chatTop, right, chatBottom, 0xFF0D1117);
+        context.fill(left, chatTop, right, chatTop + 1, 0xFF2A3440);
+        context.fill(left, chatBottom - 1, right, chatBottom, 0xFF2A3440);
+        context.fill(left, chatTop, left + 1, chatBottom, 0xFF2A3440);
+        context.fill(right - 1, chatTop, right, chatBottom, 0xFF2A3440);
+
+        if (selected == null) {
+            context.drawString(this.font, "Pilih teman untuk mulai chat.", left + 8, chatTop + 10, COLOR_MUTED, true);
+        } else {
+            List<ChatMessage> messages = chatHistory.get(selected.getName());
+            if (messages == null || messages.isEmpty()) {
+                context.drawString(this.font, "Belum ada pesan.", left + 8, chatTop + 10, COLOR_MUTED, true);
+            } else {
+                int msgY = chatTop + 8;
+                int maxY = chatBottom - 12;
+                for (ChatMessage msg : messages) {
+                    if (msgY > maxY) {
+                        break;
+                    }
+                    String line = msg.sender + ": " + msg.text;
+                    String clipped = trimToWidth(line, (right - left) - 16);
+                    int color = "You".equals(msg.sender) ? COLOR_ACCENT : COLOR_TEXT;
+                    context.drawString(this.font, clipped, left + 8, msgY, color, true);
+                    msgY += 12;
+                }
             }
         }
 
-        // Add friend inline input
-        int controlsY = bottom - STATUS_HEIGHT - PADDING - (addingFriend ? 54 : 28);
-        if (addingFriend) {
-            context.drawString(this.font, "Nama teman:", left + PADDING, controlsY, COLOR_MUTED, true);
-            int inputY = controlsY + 12;
-            context.fill(left + PADDING, inputY, right - PADDING, inputY + 16, 0xFF0D1117);
-            context.fill(left + PADDING, inputY, right - PADDING, inputY + 1, COLOR_ACCENT);
-            context.fill(left + PADDING, inputY + 15, right - PADDING, inputY + 16, COLOR_ACCENT);
-            context.fill(left + PADDING, inputY, left + PADDING + 1, inputY + 16, COLOR_ACCENT);
-            context.fill(right - PADDING - 1, inputY, right - PADDING, inputY + 16, COLOR_ACCENT);
-            String shown = addFriendInput + (System.currentTimeMillis() / 500 % 2 == 0 ? "_" : " ");
-            context.drawString(this.font, shown, left + PADDING + 4, inputY + 4, COLOR_TEXT, true);
+        // Chat input
+        int sendW = 50;
+        int inputW = (right - left) - sendW - 6;
+        drawInputBox(context, left, inputY, inputW, 18, chatInput, focus == Focus.CHAT);
+        drawButton(context, mouseX, mouseY, left + inputW + 6, inputY, sendW, 18, "Send");
+    }
 
-            int confirmY = inputY + 20;
-            drawButton(context, mouseX, mouseY, left + PADDING, confirmY, 70, BUTTON_HEIGHT, "Confirm");
-            drawButton(context, mouseX, mouseY, left + PADDING + 76, confirmY, 60, BUTTON_HEIGHT, "Cancel");
+    private void renderFriendList(GuiGraphics context, int mouseX, int mouseY, int left, int right, int rowY, int listBottom) {
+        if (friends.isEmpty()) {
+            context.drawString(this.font, "Belum ada teman", left + PADDING, rowY + 4, COLOR_MUTED, true);
+            return;
         }
+        for (int i = 0; i < friends.size(); i++) {
+            int y = rowY + i * ROW_HEIGHT;
+            if (y + ROW_HEIGHT > listBottom) {
+                break;
+            }
+            FriendEntry friend = friends.get(i);
+            boolean selected = i == selectedIndex;
+            boolean hover = isHovering(mouseX, mouseY, left + PADDING, y, (right - left) - PADDING * 2, ROW_HEIGHT - 2);
+            int rowColor = selected ? COLOR_ROW_SELECTED : (hover ? COLOR_ROW_HOVER : COLOR_ROW_BG);
+            context.fill(left + PADDING, y, right - PADDING, y + ROW_HEIGHT - 2, rowColor);
+            if (selected) {
+                context.fill(left + PADDING, y, left + PADDING + 2, y + ROW_HEIGHT - 2, COLOR_ACCENT);
+            }
 
-        // Action buttons
-        int buttonsY = bottom - STATUS_HEIGHT - PADDING - 18;
-        int btnW = 70;
-        drawButton(context, mouseX, mouseY, left + PADDING, buttonsY, btnW, BUTTON_HEIGHT, "Add Friend");
-        drawButton(context, mouseX, mouseY, left + PADDING + btnW + 6, buttonsY, 44, BUTTON_HEIGHT, "Join");
-        drawButton(context, mouseX, mouseY, left + PADDING + btnW + 56, buttonsY, 56, BUTTON_HEIGHT, "Refresh");
+            int dotColor = friend.isOnline() ? COLOR_ONLINE : COLOR_OFFLINE;
+            context.fill(left + PADDING + 6, y + 6, left + PADDING + 10, y + 10, dotColor);
+            context.drawString(this.font, friend.getName(), left + PADDING + 16, y + 5, COLOR_TEXT, true);
 
-        // Status area
-        int statusTop = bottom - STATUS_HEIGHT;
-        context.fill(left, statusTop, right, statusTop + 1, 0xFF2A3440);
-        context.fill(left, statusTop, right, bottom, 0xFF12181E);
-        String statusPrefix = "Status: ";
-        context.drawString(this.font, statusPrefix, left + PADDING, statusTop + 10, COLOR_MUTED, true);
-        int prefixW = this.font.width(statusPrefix);
-        int statusColor = statusError ? COLOR_ERROR : COLOR_TEXT;
-        String clippedStatus = trimToWidth(statusText, PANEL_WIDTH - PADDING * 2 - prefixW);
-        context.drawString(this.font, clippedStatus, left + PADDING + prefixW, statusTop + 10, statusColor, true);
+            String state = friend.isOnline() ? "Online" : "Offline";
+            int stateWidth = this.font.width(state);
+            context.drawString(this.font, state, right - PADDING - stateWidth - 4, y + 5, friend.isOnline() ? COLOR_ONLINE : COLOR_OFFLINE, true);
+        }
+    }
+
+    private void drawAddFriendInput(GuiGraphics context, int mouseX, int mouseY, int left, int right, int controlsY) {
+        context.drawString(this.font, "Nama teman:", left + PADDING, controlsY, COLOR_MUTED, true);
+        int inputY = controlsY + 12;
+        drawInputBox(context, left + PADDING, inputY, (right - left) - PADDING * 2, 16, addFriendInput, focus == Focus.ADD_FRIEND);
+
+        int confirmY = inputY + 20;
+        drawButton(context, mouseX, mouseY, left + PADDING, confirmY, 70, BUTTON_HEIGHT, "Confirm");
+        drawButton(context, mouseX, mouseY, left + PADDING + 76, confirmY, 60, BUTTON_HEIGHT, "Cancel");
+    }
+
+    private void drawInputBox(GuiGraphics context, int x, int y, int w, int h, String value, boolean focused) {
+        int border = focused ? COLOR_ACCENT : 0xFF3A4552;
+        context.fill(x, y, x + w, y + h, COLOR_INPUT_BG);
+        context.fill(x, y, x + w, y + 1, border);
+        context.fill(x, y + h - 1, x + w, y + h, border);
+        context.fill(x, y, x + 1, y + h, border);
+        context.fill(x + w - 1, y, x + w, y + h, border);
+        String shown = value;
+        if (focused && System.currentTimeMillis() / 500 % 2 == 0) {
+            shown = shown + "_";
+        }
+        context.drawString(this.font, trimToWidth(shown, w - 8), x + 4, y + (h - 8) / 2, COLOR_TEXT, true);
     }
 
     private void drawButton(GuiGraphics context, int mouseX, int mouseY, int x, int y, int w, int h, String label) {
@@ -172,11 +384,50 @@ public class ZyconnectScreen extends Screen {
         context.drawString(this.font, label, tx, ty, hover ? COLOR_ACCENT : COLOR_TEXT, true);
     }
 
+    private void drawSmallButton(GuiGraphics context, int mouseX, int mouseY, int x, int y, int w, int h, String label) {
+        boolean hover = isHovering(mouseX, mouseY, x, y, w, h);
+        int bg = hover ? COLOR_BUTTON_HOVER : 0xFF1C2730;
+        context.fill(x, y, x + w, y + h, bg);
+        context.fill(x, y, x + w, y + 1, COLOR_PANEL_BORDER);
+        context.fill(x, y + h - 1, x + w, y + h, COLOR_PANEL_BORDER);
+        context.fill(x, y, x + 1, y + h, COLOR_PANEL_BORDER);
+        context.fill(x + w - 1, y, x + w, y + h, COLOR_PANEL_BORDER);
+        int textW = this.font.width(label);
+        context.drawString(this.font, label, x + (w - textW) / 2, y + (h - 8) / 2, hover ? COLOR_ACCENT : COLOR_TEXT, true);
+    }
+
+    private void drawTab(GuiGraphics context, int mouseX, int mouseY, int x, int y, int w, int h, String label, boolean active) {
+        boolean hover = isHovering(mouseX, mouseY, x, y, w, h);
+        int bg = active ? 0xFF1E3A3A : (hover ? COLOR_BUTTON_HOVER : COLOR_BUTTON_BG);
+        context.fill(x, y, x + w, y + h, bg);
+        context.fill(x, y, x + w, y + 1, active ? COLOR_ACCENT : 0xFF3A4552);
+        context.fill(x, y + h - 1, x + w, y + h, active ? COLOR_ACCENT : 0xFF3A4552);
+        context.fill(x, y, x + 1, y + h, active ? COLOR_ACCENT : 0xFF3A4552);
+        context.fill(x + w - 1, y, x + w, y + h, active ? COLOR_ACCENT : 0xFF3A4552);
+        int textW = this.font.width(label);
+        context.drawString(this.font, label, x + (w - textW) / 2, y + (h - 8) / 2, active ? COLOR_ACCENT : COLOR_TEXT, true);
+    }
+
+    private void drawStatusBar(GuiGraphics context, int left, int right, int bottom) {
+        int statusTop = bottom - STATUS_HEIGHT;
+        context.fill(left, statusTop, right, statusTop + 1, 0xFF2A3440);
+        context.fill(left, statusTop, right, bottom, 0xFF12181E);
+        String statusPrefix = "Status: ";
+        context.drawString(this.font, statusPrefix, left + PADDING, statusTop + 10, COLOR_MUTED, true);
+        int prefixW = this.font.width(statusPrefix);
+        int statusColor = statusError ? COLOR_ERROR : COLOR_TEXT;
+        String clippedStatus = trimToWidth(statusText, (right - left) - PADDING * 2 - prefixW);
+        context.drawString(this.font, clippedStatus, left + PADDING + prefixW, statusTop + 10, statusColor, true);
+    }
+
     private boolean isHovering(int mouseX, int mouseY, int x, int y, int w, int h) {
         return mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
     }
 
     private String trimToWidth(String text, int maxWidth) {
+        if (maxWidth <= 0) {
+            return "";
+        }
         if (this.font.width(text) <= maxWidth) {
             return text;
         }
@@ -215,13 +466,19 @@ public class ZyconnectScreen extends Screen {
         if (button != 0) {
             return false;
         }
-
-        int left = panelLeft();
-        int right = this.width;
         int mx = (int) mouseX;
         int my = (int) mouseY;
+        if (isFullScreenMode()) {
+            return handleFullScreenClick(mx, my);
+        }
+        return handleSidebarClick(mx, my);
+    }
 
-        // Close button
+    private boolean handleSidebarClick(int mx, int my) {
+        int left = panelLeft();
+        int right = this.width;
+        int bottom = this.height;
+
         int closeX = right - PADDING - 12;
         int closeY = 8;
         if (isHovering(mx, my, closeX - 2, closeY - 2, 14, 14)) {
@@ -229,78 +486,238 @@ public class ZyconnectScreen extends Screen {
             return true;
         }
 
-        // Friend list selection
         int listTop = HEADER_HEIGHT + PADDING;
         int rowY = listTop + 12;
-        int listBottom = this.height - STATUS_HEIGHT - PADDING - (addingFriend ? 54 : 28);
-        for (int i = 0; i < friends.size(); i++) {
-            int y = rowY + i * ROW_HEIGHT;
-            if (y + ROW_HEIGHT > listBottom) {
-                break;
-            }
-            if (isHovering(mx, my, left + PADDING, y, PANEL_WIDTH - PADDING * 2, ROW_HEIGHT - 2)) {
-                selectedIndex = i;
-                setStatus("Selected: " + friends.get(i).getName(), false);
-                return true;
-            }
-        }
-
-        // Add-friend inline controls
-        int controlsY = this.height - STATUS_HEIGHT - PADDING - (addingFriend ? 54 : 28);
-        if (addingFriend) {
-            int inputY = controlsY + 12;
-            int confirmY = inputY + 20;
-            if (isHovering(mx, my, left + PADDING, confirmY, 70, BUTTON_HEIGHT)) {
-                confirmAddFriend();
-                return true;
-            }
-            if (isHovering(mx, my, left + PADDING + 76, confirmY, 60, BUTTON_HEIGHT)) {
-                addingFriend = false;
-                addFriendInput = "";
-                setStatus("Add friend cancelled", false);
-                return true;
-            }
-        }
-
-        // Action buttons
-        int buttonsY = this.height - STATUS_HEIGHT - PADDING - 18;
-        int btnW = 70;
-        if (isHovering(mx, my, left + PADDING, buttonsY, btnW, BUTTON_HEIGHT)) {
-            addingFriend = !addingFriend;
-            if (addingFriend) {
-                addFriendInput = "";
-                setStatus("Masukkan nama teman, lalu Confirm", false);
-            } else {
-                setStatus("Add friend cancelled", false);
-            }
+        int listBottom = bottom - STATUS_HEIGHT - PADDING - (addingFriend ? 76 : 44);
+        if (handleFriendListClick(mx, my, left, right, rowY, listBottom)) {
             return true;
         }
-        if (isHovering(mx, my, left + PADDING + btnW + 6, buttonsY, 44, BUTTON_HEIGHT)) {
+
+        int controlsY = bottom - STATUS_HEIGHT - PADDING - (addingFriend ? 76 : 44);
+        if (addingFriend && handleAddFriendFormClick(mx, my, left, right, controlsY)) {
+            return true;
+        }
+
+        int buttonsY2 = bottom - STATUS_HEIGHT - PADDING - 18;
+        int buttonsY1 = buttonsY2 - 22;
+        int halfW = (SIDEBAR_WIDTH - PADDING * 2 - 6) / 2;
+        if (isHovering(mx, my, left + PADDING, buttonsY1, halfW, BUTTON_HEIGHT)) {
+            toggleAddFriend();
+            return true;
+        }
+        if (isHovering(mx, my, left + PADDING + halfW + 6, buttonsY1, halfW, BUTTON_HEIGHT)) {
+            refreshFriends();
+            return true;
+        }
+        if (isHovering(mx, my, left + PADDING, buttonsY2, halfW, BUTTON_HEIGHT)) {
             handleJoin();
             return true;
         }
-        if (isHovering(mx, my, left + PADDING + btnW + 56, buttonsY, 56, BUTTON_HEIGHT)) {
-            loadDummyFriends();
-            addingFriend = false;
-            addFriendInput = "";
-            setStatus("Refreshed", false);
+        if (isHovering(mx, my, left + PADDING + halfW + 6, buttonsY2, halfW, BUTTON_HEIGHT)) {
+            handleInvite();
             return true;
         }
 
         return false;
     }
 
+    private boolean handleFullScreenClick(int mx, int my) {
+        int margin = 12;
+        int left = margin;
+        int right = this.width - margin;
+        int top = margin;
+        int bottom = this.height - margin;
+
+        int closeX = right - PADDING - 12;
+        int closeY = top + 8;
+        if (isHovering(mx, my, closeX - 2, closeY - 2, 14, 14)) {
+            this.onClose();
+            return true;
+        }
+
+        int contentTop = top + HEADER_HEIGHT + PADDING;
+        int contentBottom = bottom - STATUS_HEIGHT - PADDING;
+        int leftColW = 260;
+        int leftColLeft = left + PADDING;
+        int leftColRight = leftColLeft + leftColW;
+        int rightColLeft = leftColRight + 10;
+        int rightColRight = right - PADDING;
+
+        // Tabs
+        int tabW = (leftColRight - leftColLeft - 6) / 2;
+        if (isHovering(mx, my, leftColLeft, contentTop, tabW, BUTTON_HEIGHT)) {
+            activeTab = Tab.FRIENDS;
+            setStatus("Tab: Friends", false);
+            return true;
+        }
+        if (isHovering(mx, my, leftColLeft + tabW + 6, contentTop, tabW, BUTTON_HEIGHT)) {
+            activeTab = Tab.PENDING;
+            setStatus("Tab: Pending", false);
+            return true;
+        }
+
+        int listTop = contentTop + BUTTON_HEIGHT + 10;
+        int addAreaHeight = addingFriend ? 54 : 22;
+        int listBottom = contentBottom - addAreaHeight;
+
+        if (activeTab == Tab.FRIENDS) {
+            if (handleFriendListClick(mx, my, leftColLeft - PADDING, leftColRight + PADDING, listTop, listBottom)) {
+                focus = Focus.NONE;
+                return true;
+            }
+        } else {
+            if (handlePendingListClick(mx, my, leftColLeft, leftColRight, listTop, listBottom)) {
+                return true;
+            }
+        }
+
+        int controlsY = contentBottom - addAreaHeight;
+        if (addingFriend && handleAddFriendFormClick(mx, my, leftColLeft - PADDING, leftColRight + PADDING, controlsY)) {
+            return true;
+        }
+
+        int addBtnY = contentBottom - 18;
+        if (isHovering(mx, my, leftColLeft, addBtnY, 90, BUTTON_HEIGHT)) {
+            toggleAddFriend();
+            return true;
+        }
+        if (isHovering(mx, my, leftColLeft + 96, addBtnY, 70, BUTTON_HEIGHT)) {
+            refreshFriends();
+            return true;
+        }
+
+        // Chat input and send
+        int inputY = contentBottom - 20;
+        int sendW = 50;
+        int inputW = (rightColRight - rightColLeft) - sendW - 6;
+        if (isHovering(mx, my, rightColLeft, inputY, inputW, 18)) {
+            focus = Focus.CHAT;
+            setStatus("Mengetik pesan...", false);
+            return true;
+        }
+        if (isHovering(mx, my, rightColLeft + inputW + 6, inputY, sendW, 18)) {
+            sendChatMessage();
+            return true;
+        }
+
+        // Click elsewhere in full screen unfocuses chat unless add-friend is active
+        if (focus == Focus.CHAT) {
+            focus = Focus.NONE;
+        }
+        return false;
+    }
+
+    private boolean handleFriendListClick(int mx, int my, int left, int right, int rowY, int listBottom) {
+        for (int i = 0; i < friends.size(); i++) {
+            int y = rowY + i * ROW_HEIGHT;
+            if (y + ROW_HEIGHT > listBottom) {
+                break;
+            }
+            if (isHovering(mx, my, left + PADDING, y, (right - left) - PADDING * 2, ROW_HEIGHT - 2)) {
+                selectedIndex = i;
+                setStatus("Selected: " + friends.get(i).getName(), false);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean handlePendingListClick(int mx, int my, int left, int right, int rowY, int listBottom) {
+        for (int i = 0; i < pendingRequests.size(); i++) {
+            int y = rowY + i * (ROW_HEIGHT + 4);
+            if (y + ROW_HEIGHT > listBottom) {
+                break;
+            }
+            int declineW = 50;
+            int acceptW = 46;
+            int declineX = right - declineW - 2;
+            int acceptX = declineX - acceptW - 4;
+            PendingRequest req = pendingRequests.get(i);
+            if (isHovering(mx, my, acceptX, y + 2, acceptW, 16)) {
+                acceptPendingRequest(i);
+                return true;
+            }
+            if (isHovering(mx, my, declineX, y + 2, declineW, 16)) {
+                setStatus("Permintaan ditolak: " + req.name, false);
+                pendingRequests.remove(i);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean handleAddFriendFormClick(int mx, int my, int left, int right, int controlsY) {
+        int inputY = controlsY + 12;
+        int confirmY = inputY + 20;
+        if (isHovering(mx, my, left + PADDING, inputY, (right - left) - PADDING * 2, 16)) {
+            focus = Focus.ADD_FRIEND;
+            return true;
+        }
+        if (isHovering(mx, my, left + PADDING, confirmY, 70, BUTTON_HEIGHT)) {
+            confirmAddFriend();
+            return true;
+        }
+        if (isHovering(mx, my, left + PADDING + 76, confirmY, 60, BUTTON_HEIGHT)) {
+            addingFriend = false;
+            addFriendInput = "";
+            focus = Focus.NONE;
+            setStatus("Add friend cancelled", false);
+            return true;
+        }
+        return false;
+    }
+
+    private void toggleAddFriend() {
+        addingFriend = !addingFriend;
+        if (addingFriend) {
+            addFriendInput = "";
+            focus = Focus.ADD_FRIEND;
+            setStatus("Masukkan nama teman, lalu Confirm", false);
+        } else {
+            addFriendInput = "";
+            if (focus == Focus.ADD_FRIEND) {
+                focus = Focus.NONE;
+            }
+            setStatus("Add friend cancelled", false);
+        }
+    }
+
+    private void refreshFriends() {
+        loadDummyFriends();
+        loadDummyPending();
+        seedDummyChats();
+        addingFriend = false;
+        addFriendInput = "";
+        chatInput = "";
+        focus = Focus.NONE;
+        activeTab = Tab.FRIENDS;
+        setStatus("Refreshed", false);
+    }
+
     private void handleJoin() {
-        if (selectedIndex < 0 || selectedIndex >= friends.size()) {
+        FriendEntry friend = getSelectedFriend();
+        if (friend == null) {
             setStatus("Pilih teman terlebih dahulu", true);
             return;
         }
-        FriendEntry friend = friends.get(selectedIndex);
         if (!friend.isOnline()) {
             setStatus("Teman sedang offline", true);
             return;
         }
         setStatus("Connecting to " + friend.getName() + "...", false);
+    }
+
+    private void handleInvite() {
+        FriendEntry friend = getSelectedFriend();
+        if (friend == null) {
+            setStatus("Pilih teman terlebih dahulu", true);
+            return;
+        }
+        if (!friend.isOnline()) {
+            setStatus("Teman sedang offline", true);
+            return;
+        }
+        setStatus("Invited " + friend.getName() + " to game!", false);
     }
 
     private void confirmAddFriend() {
@@ -319,7 +736,50 @@ public class ZyconnectScreen extends Screen {
         selectedIndex = friends.size() - 1;
         addFriendInput = "";
         addingFriend = false;
+        focus = Focus.NONE;
         setStatus("Teman ditambahkan: " + name, false);
+    }
+
+    private void acceptPendingRequest(int index) {
+        if (index < 0 || index >= pendingRequests.size()) {
+            return;
+        }
+        PendingRequest req = pendingRequests.remove(index);
+        for (FriendEntry friend : friends) {
+            if (friend.getName().equalsIgnoreCase(req.name)) {
+                setStatus("Sudah ada di daftar teman: " + req.name, true);
+                return;
+            }
+        }
+        friends.add(new FriendEntry(req.name, false));
+        selectedIndex = friends.size() - 1;
+        activeTab = Tab.FRIENDS;
+        setStatus("Permintaan diterima: " + req.name, false);
+    }
+
+    private void sendChatMessage() {
+        FriendEntry friend = getSelectedFriend();
+        if (friend == null) {
+            setStatus("Pilih teman untuk chat", true);
+            return;
+        }
+        String msg = chatInput.trim();
+        if (msg.isEmpty()) {
+            setStatus("Pesan tidak boleh kosong", true);
+            return;
+        }
+        List<ChatMessage> messages = chatHistory.computeIfAbsent(friend.getName(), k -> new ArrayList<>());
+        messages.add(new ChatMessage("You", msg));
+        chatInput = "";
+        focus = Focus.CHAT;
+        setStatus("Pesan terkirim ke " + friend.getName(), false);
+    }
+
+    private FriendEntry getSelectedFriend() {
+        if (selectedIndex < 0 || selectedIndex >= friends.size()) {
+            return null;
+        }
+        return friends.get(selectedIndex);
     }
 
     private void setStatus(String text, boolean error) {
@@ -346,10 +806,11 @@ public class ZyconnectScreen extends Screen {
     //?}
 
     private boolean handleKeyPressed(int keyCode, int scanCode, int modifiers) {
-        if (addingFriend) {
+        if (focus == Focus.ADD_FRIEND && addingFriend) {
             if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
                 addingFriend = false;
                 addFriendInput = "";
+                focus = Focus.NONE;
                 setStatus("Add friend cancelled", false);
                 return true;
             }
@@ -361,6 +822,23 @@ public class ZyconnectScreen extends Screen {
                 addFriendInput = addFriendInput.substring(0, addFriendInput.length() - 1);
                 return true;
             }
+            return false;
+        }
+
+        if (focus == Focus.CHAT && isFullScreenMode()) {
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+                focus = Focus.NONE;
+                return true;
+            }
+            if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+                sendChatMessage();
+                return true;
+            }
+            if (keyCode == GLFW.GLFW_KEY_BACKSPACE && !chatInput.isEmpty()) {
+                chatInput = chatInput.substring(0, chatInput.length() - 1);
+                return true;
+            }
+            return false;
         }
 
         if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
@@ -389,9 +867,16 @@ public class ZyconnectScreen extends Screen {
     //?}
 
     private boolean handleCharTyped(char chr, int modifiers) {
-        if (addingFriend) {
+        if (focus == Focus.ADD_FRIEND && addingFriend) {
             if (addFriendInput.length() < 24 && isAllowedNameChar(chr)) {
                 addFriendInput += chr;
+                return true;
+            }
+            return true;
+        }
+        if (focus == Focus.CHAT && isFullScreenMode()) {
+            if (chatInput.length() < 64 && isAllowedChatChar(chr)) {
+                chatInput += chr;
                 return true;
             }
             return true;
@@ -401,6 +886,10 @@ public class ZyconnectScreen extends Screen {
 
     private boolean isAllowedNameChar(char chr) {
         return Character.isLetterOrDigit(chr) || chr == '_' || chr == '-' || chr == ' ';
+    }
+
+    private boolean isAllowedChatChar(char chr) {
+        return chr >= 32 && chr != 127;
     }
 
     @Override
