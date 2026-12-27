@@ -1,0 +1,43 @@
+# See https://stonecutter.kikugie.dev/wiki/v2/reference/gradle-api/structured-properties
+mod.id = "zyconnect"
+mod.name = "Zyconnect"
+mod.group = "com.roguezyvorix.zyconnect"
+mod.version = "0.1.0"
+
+publish.status = "stable"
+publish.dry_run = false
+publish.modrinth = true
+publish.modrinth_id = "AAAAAAAA"
+
+deps.fabric_loader = "0.20.1"
+loomx.loom_version = "1.20.2"
+
+["1.21.11"]
+# Mod compatibility range in fabric.mod.json
+mod.mc_compat = "1.21.11"
+
+# List of releases to be marked compatible on Modrinth/Curseforge
+mod.mc_releases = ["1.21.11"]
+
+# Per-version dependencies
+deps.fabric_api = "0.141.7+1.21.11"
+
+["1.21.1"]
+# Mod compatibility range in fabric.mod.json
+mod.mc_compat = "1.21.1"
+
+# List of releases to be marked compatible on Modrinth/Curseforge
+mod.mc_releases = ["1.21.1"]
+
+# Per-version dependencies
+deps.fabric_api = "0.116.19+1.21.1"
+
+["1.20.1"]
+# Mod compatibility range in fabric.mod.json
+mod.mc_compat = "1.20.1"
+
+# List of releases to be marked compatible on Modrinth/Curseforge
+mod.mc_releases = ["1.20.1"]
+
+# Per-version dependencies
+deps.fabric_api = "0.92.13+1.20.1"

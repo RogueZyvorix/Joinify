@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "package": "com.roguezyvorix.zyconnect.mixin",
+  "compatibilityLevel": "${java}",
+  "client": [
+    "client.PauseScreenMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
