@@ -1,5 +1,6 @@
 package com.roguezyvorix.zyconnect.ui.screen;
 
+import com.roguezyvorix.zyconnect.auth.ElyAuthManager;
 import com.roguezyvorix.zyconnect.ui.model.FriendEntry;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -13,10 +14,10 @@ import java.util.Map;
 
 public class ZyconnectScreen extends Screen {
     private static final int SIDEBAR_WIDTH = 240;
-    private static final int HEADER_HEIGHT = 28;
+    private static final int HEADER_HEIGHT = 40;
     private static final int ROW_HEIGHT = 20;
     private static final int BUTTON_HEIGHT = 18;
-    private static final int STATUS_HEIGHT = 28;
+    private static final int STATUS_HEIGHT = 40;
     private static final int PADDING = 8;
 
     private static final int COLOR_DIM = 0xAA000000;
@@ -215,12 +216,49 @@ public class ZyconnectScreen extends Screen {
     private void drawHeader(GuiGraphics context, int mouseX, int mouseY, int left, int top, int right) {
         context.fill(left, top, right, top + HEADER_HEIGHT, COLOR_HEADER_BG);
         context.fill(left, top + HEADER_HEIGHT - 1, right, top + HEADER_HEIGHT, COLOR_PANEL_BORDER);
-        context.drawString(this.font, "Zyconnect", left + PADDING, top + 10, COLOR_ACCENT, true);
+        context.drawString(this.font, "Zyconnect", left + PADDING, top + 6, COLOR_ACCENT, true);
 
         int closeX = right - PADDING - 12;
-        int closeY = top + 8;
+        int closeY = top + 6;
         boolean closeHover = isHovering(mouseX, mouseY, closeX - 2, closeY - 2, 14, 14);
         context.drawString(this.font, "X", closeX, closeY, closeHover ? COLOR_ERROR : COLOR_TEXT, true);
+
+        if (ElyAuthManager.getStatus() == ElyAuthManager.Status.OFFLINE_UNVERIFIED) {
+            int btnW = 66;
+            int btnH = 14;
+            int btnX = closeX - 6 - btnW;
+            int btnY = top + 4;
+            drawSmallButton(context, mouseX, mouseY, btnX, btnY, btnW, btnH, "Login Ely.by");
+        }
+
+        String account = "Akun: " + ElyAuthManager.getUsername() + " (" + ElyAuthManager.getStatusLabel() + ")";
+        int maxAccountW = (right - left) - PADDING * 2;
+        context.drawString(this.font, trimToWidth(account, Math.max(40, maxAccountW)), left + PADDING, top + 24, authColor(), true);
+    }
+
+    private int authColor() {
+        return switch (ElyAuthManager.getStatus()) {
+            case AUTHENTICATED -> 0xFF4ADE80;
+            case CHECKING -> 0xFFFFD166;
+            case OFFLINE_UNVERIFIED -> 0xFFFFD166;
+        };
+    }
+
+    private boolean handleLoginButtonClick(int mx, int my, int right, int top) {
+        if (ElyAuthManager.getStatus() != ElyAuthManager.Status.OFFLINE_UNVERIFIED) {
+            return false;
+        }
+        int closeX = right - PADDING - 12;
+        int btnW = 66;
+        int btnH = 14;
+        int btnX = closeX - 6 - btnW;
+        int btnY = top + 4;
+        if (isHovering(mx, my, btnX, btnY, btnW, btnH)) {
+            ElyAuthManager.verifyAsync();
+            setStatus("Cek sesi Ely.by... login via launcher Ely.by lalu coba lagi.", false);
+            return true;
+        }
+        return false;
     }
 
     private void renderLeftColumn(GuiGraphics context, int mouseX, int mouseY, int left, int right, int top, int bottom) {
@@ -478,11 +516,15 @@ public class ZyconnectScreen extends Screen {
         int left = panelLeft();
         int right = this.width;
         int bottom = this.height;
+        int top = 0;
 
         int closeX = right - PADDING - 12;
-        int closeY = 8;
+        int closeY = top + 6;
         if (isHovering(mx, my, closeX - 2, closeY - 2, 14, 14)) {
             this.onClose();
+            return true;
+        }
+        if (handleLoginButtonClick(mx, my, right, top)) {
             return true;
         }
 
@@ -529,9 +571,12 @@ public class ZyconnectScreen extends Screen {
         int bottom = this.height - margin;
 
         int closeX = right - PADDING - 12;
-        int closeY = top + 8;
+        int closeY = top + 6;
         if (isHovering(mx, my, closeX - 2, closeY - 2, 14, 14)) {
             this.onClose();
+            return true;
+        }
+        if (handleLoginButtonClick(mx, my, right, top)) {
             return true;
         }
 

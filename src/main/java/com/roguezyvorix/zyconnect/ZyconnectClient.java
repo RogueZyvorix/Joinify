@@ -1,5 +1,6 @@
 package com.roguezyvorix.zyconnect;
 
+import com.roguezyvorix.zyconnect.auth.ElyAuthManager;
 import com.roguezyvorix.zyconnect.client.ZyconnectKeybinds;
 import com.roguezyvorix.zyconnect.ui.screen.ZyconnectScreen;
 import net.fabricmc.api.ClientModInitializer;
@@ -11,6 +12,7 @@ public class ZyconnectClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         ZyconnectKeybinds.register();
+        ElyAuthManager.init();
 
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
             if (screen instanceof TitleScreen) {
