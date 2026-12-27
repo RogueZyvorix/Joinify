@@ -42,3 +42,7 @@ replay_*.log
 # dotenv
 
 .env
+
+# zyconnect server
+Server/node_modules/
+Server/data/
