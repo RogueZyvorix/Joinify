@@ -3,13 +3,12 @@
   "id": "${id}",
   "version": "${version}",
   "name": "${name}",
-  "description": "A lightweight client-side companion mod for Zyconnect.",
+  "description": "A lightweight Fabric companion mod for real-time friends, chat, and one-click multiplayer world hosting with Ely.by authentication.",
   "authors": [
     "RogueZyvorix"
   ],
   "contact": {
-    "homepage": "https://stonecutter.kikugie.dev/",
-    "sources": "https://codeberg.org/stonecutter/template-fabric"
+    "sources": "https://github.com/RogueZyvorix/Zyconnect"
   },
   "license": "MIT",
   "icon": "assets/${id}/icon.png",
