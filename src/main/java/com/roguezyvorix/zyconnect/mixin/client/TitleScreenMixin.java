@@ -18,10 +18,20 @@ public abstract class TitleScreenMixin extends Screen {
 
     @Inject(method = "init", at = @At("TAIL"))
     private void zyconnect$addOpenButton(CallbackInfo ci) {
+        int y = this.height / 4 + 48 + 24;
+        for (var child : this.children()) {
+            if (child instanceof Button button) {
+                String msg = button.getMessage().getString();
+                if (msg != null && msg.toLowerCase().contains("multiplayer")) {
+                    y = button.getY();
+                    break;
+                }
+            }
+        }
         this.addRenderableWidget(Button.builder(Component.literal("Zyconnect"), button -> {
             if (this.minecraft != null) {
                 this.minecraft.setScreen(new ZyconnectScreen(this));
             }
-        }).bounds(10, 10, 80, 20).build());
+        }).bounds(this.width / 2 + 104 + 12, y, 80, 20).build());
     }
 }

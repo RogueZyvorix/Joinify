@@ -140,13 +140,8 @@ public class ZyconnectScreen extends Screen {
         context.drawString(this.font, "Teman", left + PADDING, listTop, COLOR_MUTED, true);
 
         int rowY = listTop + 12;
-        int listBottom = bottom - STATUS_HEIGHT - PADDING - (addingFriend ? 76 : 44);
+        int listBottom = bottom - STATUS_HEIGHT - PADDING - 44;
         renderFriendList(context, mouseX, mouseY, left, right, rowY, listBottom);
-
-        int controlsY = bottom - STATUS_HEIGHT - PADDING - (addingFriend ? 76 : 44);
-        if (addingFriend) {
-            drawAddFriendInput(context, mouseX, mouseY, left, right, controlsY);
-        }
 
         int buttonsY2 = bottom - STATUS_HEIGHT - PADDING - 18;
         int buttonsY1 = buttonsY2 - 22;
@@ -157,6 +152,7 @@ public class ZyconnectScreen extends Screen {
         drawButton(context, mouseX, mouseY, left + PADDING + halfW + 6, buttonsY2, halfW, BUTTON_HEIGHT, "Invite");
 
         drawStatusBar(context, left, right, bottom, mouseX, mouseY);
+        renderAddFriendModal(context, mouseX, mouseY);
     }
 
     private void renderFullScreen(GuiGraphics context, int mouseX, int mouseY) {
@@ -190,6 +186,7 @@ public class ZyconnectScreen extends Screen {
         renderChatColumn(context, mouseX, mouseY, rightColLeft, rightColRight, contentTop, contentBottom);
 
         drawStatusBar(context, left, right, bottom, mouseX, mouseY);
+        renderAddFriendModal(context, mouseX, mouseY);
     }
 
     private void drawHeader(GuiGraphics context, int mouseX, int mouseY, int left, int top, int right) {
@@ -246,8 +243,7 @@ public class ZyconnectScreen extends Screen {
         drawTab(context, mouseX, mouseY, left + tabW + 6, top, tabW, BUTTON_HEIGHT, "Pending", activeTab == Tab.PENDING);
 
         int listTop = top + BUTTON_HEIGHT + 10;
-        int addAreaHeight = addingFriend ? 54 : 22;
-        int listBottom = bottom - addAreaHeight;
+        int listBottom = bottom - 22;
 
         if (activeTab == Tab.FRIENDS) {
             context.drawString(this.font, "Teman", left, listTop - 10, COLOR_MUTED, true);
@@ -257,10 +253,6 @@ public class ZyconnectScreen extends Screen {
             renderPendingList(context, mouseX, mouseY, left, right, listTop, listBottom);
         }
 
-        int controlsY = bottom - addAreaHeight;
-        if (addingFriend) {
-            drawAddFriendInput(context, mouseX, mouseY, left - PADDING, right + PADDING, controlsY);
-        }
         int addBtnY = bottom - 18;
         drawButton(context, mouseX, mouseY, left, addBtnY, 90, BUTTON_HEIGHT, "Add Friend");
         drawButton(context, mouseX, mouseY, left + 96, addBtnY, 70, BUTTON_HEIGHT, "Refresh");
@@ -366,14 +358,38 @@ public class ZyconnectScreen extends Screen {
         }
     }
 
-    private void drawAddFriendInput(GuiGraphics context, int mouseX, int mouseY, int left, int right, int controlsY) {
-        context.drawString(this.font, "Nama teman:", left + PADDING, controlsY, COLOR_MUTED, true);
-        int inputY = controlsY + 12;
-        drawInputBox(context, left + PADDING, inputY, (right - left) - PADDING * 2, 16, addFriendInput, focus == Focus.ADD_FRIEND);
+    private void renderAddFriendModal(GuiGraphics context, int mouseX, int mouseY) {
+        if (!addingFriend) {
+            return;
+        }
+        context.fill(0, 0, this.width, this.height, 0xB0000000);
 
-        int confirmY = inputY + 20;
-        drawButton(context, mouseX, mouseY, left + PADDING, confirmY, 70, BUTTON_HEIGHT, "Confirm");
-        drawButton(context, mouseX, mouseY, left + PADDING + 76, confirmY, 60, BUTTON_HEIGHT, "Cancel");
+        int modalW = 280;
+        int modalH = 118;
+        int x = (this.width - modalW) / 2;
+        int y = (this.height - modalH) / 2;
+        int x2 = x + modalW;
+        int y2 = y + modalH;
+
+        context.fill(x, y, x2, y2, 0xF0141A20);
+        context.fill(x, y, x2, y + 1, COLOR_PANEL_BORDER);
+        context.fill(x, y2 - 1, x2, y2, COLOR_PANEL_BORDER);
+        context.fill(x, y, x + 1, y2, COLOR_PANEL_BORDER);
+        context.fill(x2 - 1, y, x2, y2, COLOR_PANEL_BORDER);
+
+        context.drawString(this.font, "Tambah Teman", x + PADDING, y + 10, COLOR_ACCENT, true);
+        context.drawString(this.font, "Masukkan username:", x + PADDING, y + 30, COLOR_MUTED, true);
+
+        int inputX = x + PADDING;
+        int inputY = y + 44;
+        int inputW = modalW - PADDING * 2;
+        drawInputBox(context, inputX, inputY, inputW, 18, addFriendInput, focus == Focus.ADD_FRIEND);
+
+        int btnY = y + 78;
+        int sendW = 96;
+        int cancelW = 70;
+        drawButton(context, mouseX, mouseY, x + PADDING, btnY, sendW, BUTTON_HEIGHT, "Send Request");
+        drawButton(context, mouseX, mouseY, x + PADDING + sendW + 8, btnY, cancelW, BUTTON_HEIGHT, "Cancel");
     }
 
     private void drawInputBox(GuiGraphics context, int x, int y, int w, int h, String value, boolean focused) {
@@ -530,15 +546,14 @@ public class ZyconnectScreen extends Screen {
             return true;
         }
 
-        int listTop = HEADER_HEIGHT + PADDING;
-        int rowY = listTop + 12;
-        int listBottom = bottom - STATUS_HEIGHT - PADDING - (addingFriend ? 76 : 44);
-        if (handleFriendListClick(mx, my, left, right, rowY, listBottom)) {
-            return true;
+        if (addingFriend) {
+            return handleAddFriendModalClick(mx, my);
         }
 
-        int controlsY = bottom - STATUS_HEIGHT - PADDING - (addingFriend ? 76 : 44);
-        if (addingFriend && handleAddFriendFormClick(mx, my, left, right, controlsY)) {
+        int listTop = HEADER_HEIGHT + PADDING;
+        int rowY = listTop + 12;
+        int listBottom = bottom - STATUS_HEIGHT - PADDING - 44;
+        if (handleFriendListClick(mx, my, left, right, rowY, listBottom)) {
             return true;
         }
 
@@ -605,9 +620,12 @@ public class ZyconnectScreen extends Screen {
             return true;
         }
 
+        if (addingFriend) {
+            return handleAddFriendModalClick(mx, my);
+        }
+
         int listTop = contentTop + BUTTON_HEIGHT + 10;
-        int addAreaHeight = addingFriend ? 54 : 22;
-        int listBottom = contentBottom - addAreaHeight;
+        int listBottom = contentBottom - 22;
 
         if (activeTab == Tab.FRIENDS) {
             if (handleFriendListClick(mx, my, leftColLeft - PADDING, leftColRight + PADDING, listTop, listBottom)) {
@@ -618,11 +636,6 @@ public class ZyconnectScreen extends Screen {
             if (handlePendingListClick(mx, my, leftColLeft, leftColRight, listTop, listBottom)) {
                 return true;
             }
-        }
-
-        int controlsY = contentBottom - addAreaHeight;
-        if (addingFriend && handleAddFriendFormClick(mx, my, leftColLeft - PADDING, leftColRight + PADDING, controlsY)) {
-            return true;
         }
 
         int addBtnY = contentBottom - 18;
@@ -697,25 +710,47 @@ public class ZyconnectScreen extends Screen {
         return false;
     }
 
-    private boolean handleAddFriendFormClick(int mx, int my, int left, int right, int controlsY) {
-        int inputY = controlsY + 12;
-        int confirmY = inputY + 20;
-        if (isHovering(mx, my, left + PADDING, inputY, (right - left) - PADDING * 2, 16)) {
+    private boolean handleAddFriendModalClick(int mx, int my) {
+        if (!addingFriend) {
+            return false;
+        }
+        int modalW = 280;
+        int modalH = 118;
+        int x = (this.width - modalW) / 2;
+        int y = (this.height - modalH) / 2;
+
+        int inputX = x + PADDING;
+        int inputY = y + 44;
+        int inputW = modalW - PADDING * 2;
+        if (isHovering(mx, my, inputX, inputY, inputW, 18)) {
             focus = Focus.ADD_FRIEND;
             return true;
         }
-        if (isHovering(mx, my, left + PADDING, confirmY, 70, BUTTON_HEIGHT)) {
+
+        int btnY = y + 78;
+        int sendW = 96;
+        int cancelW = 70;
+        if (isHovering(mx, my, x + PADDING, btnY, sendW, BUTTON_HEIGHT)) {
             confirmAddFriend();
             return true;
         }
-        if (isHovering(mx, my, left + PADDING + 76, confirmY, 60, BUTTON_HEIGHT)) {
+        if (isHovering(mx, my, x + PADDING + sendW + 8, btnY, cancelW, BUTTON_HEIGHT)) {
             addingFriend = false;
             addFriendInput = "";
             focus = Focus.NONE;
             setStatus("Add friend cancelled", false);
             return true;
         }
-        return false;
+
+        // Click outside modal closes it
+        if (mx < x || mx > x + modalW || my < y || my > y + modalH) {
+            addingFriend = false;
+            addFriendInput = "";
+            focus = Focus.NONE;
+            setStatus("Add friend cancelled", false);
+            return true;
+        }
+        return true;
     }
 
     private boolean handleInviteJoinClick(int mx, int my, int left, int right, int bottom) {

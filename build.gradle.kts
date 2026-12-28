@@ -73,7 +73,8 @@ dependencies {
         "fabric-content-registries-v0",
         "fabric-registry-sync-v0",
         "fabric-key-binding-api-v1",
-        "fabric-screen-api-v1"
+        "fabric-screen-api-v1",
+        "fabric-rendering-v1"
     )
     fapi("fabric-data-generation-api-v1")
 }

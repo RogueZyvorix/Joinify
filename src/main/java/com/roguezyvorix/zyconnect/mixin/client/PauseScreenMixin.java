@@ -18,10 +18,19 @@ public abstract class PauseScreenMixin extends Screen {
 
     @Inject(method = "init", at = @At("TAIL"))
     private void zyconnect$addOpenButton(CallbackInfo ci) {
+        int y = this.height / 4 + 120;
+        for (var child : this.children()) {
+            if (child instanceof Button button) {
+                if (button.getY() > y) {
+                    y = button.getY();
+                }
+            }
+        }
+        y = y + 24;
         this.addRenderableWidget(Button.builder(Component.literal("Zyconnect"), button -> {
             if (this.minecraft != null) {
                 this.minecraft.setScreen(new ZyconnectScreen(this));
             }
-        }).bounds(8, 8, 72, 20).build());
+        }).bounds(this.width / 2 - 102, y, 204, 20).build());
     }
 }

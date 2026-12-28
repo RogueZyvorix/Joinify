@@ -8,6 +8,7 @@ import com.roguezyvorix.zyconnect.Zyconnect;
 import com.roguezyvorix.zyconnect.auth.ElyAuthManager;
 import com.roguezyvorix.zyconnect.config.ZyconnectConfig;
 import com.roguezyvorix.zyconnect.ui.model.FriendEntry;
+import com.roguezyvorix.zyconnect.ui.toast.ZyconnectToastManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
@@ -252,6 +253,7 @@ public final class ZyconnectSocketClient {
             case "friend_request" -> {
                 String from = getString(obj, "fromUsername");
                 statusMessage = "Permintaan teman dari " + from;
+                ZyconnectToastManager.showFriendRequest(from);
             }
             case "info" -> statusMessage = getString(obj, "message");
             case "error" -> statusMessage = "Error: " + getString(obj, "message");
@@ -305,6 +307,9 @@ public final class ZyconnectSocketClient {
             }
         }
         statusMessage = "Chat baru dari " + from;
+        if (!from.equalsIgnoreCase(me)) {
+            ZyconnectToastManager.showChat(from, message);
+        }
     }
 
     private static void handleInviteMessage(JsonObject obj) {
@@ -313,10 +318,11 @@ public final class ZyconnectSocketClient {
         long ts = obj.has("ts") ? obj.get("ts").getAsLong() : System.currentTimeMillis();
         lastInvite = new InviteNotification(from, serverAddress, ts);
         statusMessage = "Invite dari " + from + " ke " + serverAddress;
+        ZyconnectToastManager.showInvite(from, serverAddress);
 
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null) {
-            mc.player.displayClientMessage(Component.literal("[Zyconnect] " + from + " mengundangmu ke " + serverAddress), false);
+            mc.player.displayClientMessage(Component.literal("[Zyconnect] " + from + " mengundangmu ke " + serverAddress + " (klik toast / tekan Y)"), false);
         }
     }
 
