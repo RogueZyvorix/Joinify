@@ -265,7 +265,7 @@ Saat ada koneksi TCP masuk ke `<PUBLIC_HOST>:<relayPort>`:
 ```json
 {
   "type": "tunnel_open",
-  "tunnelId": "1",
+  "connId": "1",
   "port": 25102,
   "remoteAddress": "203.0.113.5:51234"
 }
@@ -274,23 +274,23 @@ Saat ada koneksi TCP masuk ke `<PUBLIC_HOST>:<relayPort>`:
 Data biner dari TCP dikirim sebagai base64:
 
 ```json
-{ "type": "tunnel_data", "tunnelId": "1", "data": "AQIDBA==" }
+{ "type": "tunnel_data", "connId": "1", "data": "AQIDBA==" }
 ```
 
 Saat koneksi TCP ditutup:
 
 ```json
-{ "type": "tunnel_close", "tunnelId": "1" }
+{ "type": "tunnel_close", "connId": "1" }
 ```
 
 #### Balasan Host (Host -> Server)
 
 ```json
-{ "type": "tunnel_data", "tunnelId": "1", "data": "AQIDBA==" }
+{ "type": "tunnel_data", "connId": "1", "data": "AQIDBA==" }
 ```
 
 ```json
-{ "type": "tunnel_close", "tunnelId": "1" }
+{ "type": "tunnel_close", "connId": "1" }
 ```
 
 Server men-decode base64 dan menuliskannya kembali ke socket TCP pemain tujuan. Jika Host disconnect, seluruh tunnel dan slot miliknya otomatis dilepas.

@@ -61,6 +61,8 @@ public final class ZyconnectSocketClient {
     private static volatile boolean authenticated = false;
     private static volatile String statusMessage = "Belum terhubung ke server Zyconnect.";
 
+    private static final Object SEND_LOCK = new Object();
+    private static CompletableFuture<WebSocket> sendChain = CompletableFuture.completedFuture(null);
     private static final List<FriendEntry> friends = new CopyOnWriteArrayList<>();
     private static final List<String> pending = new CopyOnWriteArrayList<>();
     private static final Map<String, List<ChatMessage>> chats = Collections.synchronizedMap(new HashMap<>());
@@ -169,6 +171,31 @@ public final class ZyconnectSocketClient {
         send(obj.toString());
     }
 
+    public static void sendHostAndInvite(String toUsername) {
+        if (!ensureConnected()) return;
+        JsonObject obj = new JsonObject();
+        obj.addProperty("type", "host_and_invite");
+        obj.addProperty("toUsername", toUsername);
+        send(obj.toString());
+    }
+
+    public static void sendTunnelData(String connId, String base64Data) {
+        if (!ensureConnected()) return;
+        JsonObject obj = new JsonObject();
+        obj.addProperty("type", "tunnel_data");
+        obj.addProperty("connId", connId);
+        obj.addProperty("data", base64Data);
+        send(obj.toString());
+    }
+
+    public static void sendTunnelClose(String connId) {
+        if (!ensureConnected()) return;
+        JsonObject obj = new JsonObject();
+        obj.addProperty("type", "tunnel_close");
+        obj.addProperty("connId", connId);
+        send(obj.toString());
+    }
+
     private static boolean ensureConnected() {
         WebSocket ws = webSocket;
         if (ws == null || ws.isOutputClosed()) {
@@ -189,7 +216,20 @@ public final class ZyconnectSocketClient {
             return;
         }
         try {
-            ws.sendText(text, true);
+            synchronized (SEND_LOCK) {
+                sendChain = sendChain.handle((ignored, err) -> (WebSocket) null)
+                        .thenCompose(ignored -> {
+                            WebSocket current = webSocket;
+                            if (current == null || current.isOutputClosed()) {
+                                return CompletableFuture.completedFuture(null);
+                            }
+                            return current.sendText(text, true);
+                        })
+                        .exceptionally(err -> {
+                            Zyconnect.LOGGER.warn("Zyconnect WS send failed: {}", err.toString());
+                            return null;
+                        });
+            }
         } catch (Exception e) {
             Zyconnect.LOGGER.warn("Zyconnect WS send failed: {}", e.toString());
         }
@@ -255,6 +295,15 @@ public final class ZyconnectSocketClient {
                 statusMessage = "Permintaan teman dari " + from;
                 ZyconnectToastManager.showFriendRequest(from);
             }
+            case "host_and_invite" -> {
+                String address = getString(obj, "serverAddress");
+                if (!address.isEmpty()) {
+                    statusMessage = "Host relay siap: " + address;
+                }
+            }
+            case "tunnel_open" -> LanTunnelManager.handleTunnelOpen(getString(obj, "connId"));
+            case "tunnel_data" -> LanTunnelManager.handleTunnelData(getString(obj, "connId"), getString(obj, "data"));
+            case "tunnel_close" -> LanTunnelManager.handleTunnelClose(getString(obj, "connId"));
             case "info" -> statusMessage = getString(obj, "message");
             case "error" -> statusMessage = "Error: " + getString(obj, "message");
             case "pong" -> {

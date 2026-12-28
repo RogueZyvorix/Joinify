@@ -608,8 +608,8 @@ function handleInvite(ws, session, msg) {
 // Multi-port TCP relay (RELAY_PORTS -> WebSocket tunnel to active Host)
 // ---------------------------------------------------------------------------
 
-const relaySlots = new Map(); // port -> { port, publicAddress, server, hostKey, tunnels: Set<tunnelId> }
-const tunnels = new Map(); // tunnelId -> { slot, socket }
+const relaySlots = new Map(); // port -> { port, publicAddress, server, hostKey, tunnels: Set<connId> }
+const tunnels = new Map(); // connId -> { slot, socket }
 let tunnelSeq = 1;
 
 function getRelaySlotForHost(port, hostKey) {
@@ -628,17 +628,17 @@ function getRelaySlotForHost(port, hostKey) {
   return { slot: freeSlot };
 }
 
-function closeTunnel(tunnelId, notifyHost = true) {
-  const entry = tunnels.get(tunnelId);
+function closeTunnel(connId, notifyHost = true) {
+  const entry = tunnels.get(connId);
   if (!entry) return;
-  tunnels.delete(tunnelId);
+  tunnels.delete(connId);
   const { slot, socket } = entry;
-  slot.tunnels.delete(tunnelId);
+  slot.tunnels.delete(connId);
 
   if (notifyHost) {
     const host = slot.hostKey ? onlineUsers.get(slot.hostKey) : null;
     if (host) {
-      send(host.ws, { type: 'tunnel_close', tunnelId });
+      send(host.ws, { type: 'tunnel_close', connId });
     }
   }
   try {
@@ -650,8 +650,8 @@ function releaseHost(hostKey) {
   for (const slot of relaySlots.values()) {
     if (slot.hostKey !== hostKey) continue;
     slot.hostKey = null;
-    for (const tunnelId of [...slot.tunnels]) {
-      closeTunnel(tunnelId, false);
+    for (const connId of [...slot.tunnels]) {
+      closeTunnel(connId, false);
     }
   }
 }
@@ -663,13 +663,13 @@ function handleRelayConnection(slot, socket) {
     return;
   }
 
-  const tunnelId = String(tunnelSeq++);
-  tunnels.set(tunnelId, { slot, socket });
-  slot.tunnels.add(tunnelId);
+  const connId = String(tunnelSeq++);
+  tunnels.set(connId, { slot, socket });
+  slot.tunnels.add(connId);
 
   send(host.ws, {
     type: 'tunnel_open',
-    tunnelId,
+    connId,
     port: slot.port,
     remoteAddress: `${socket.remoteAddress || 'unknown'}:${socket.remotePort || 0}`
   });
@@ -677,12 +677,12 @@ function handleRelayConnection(slot, socket) {
   socket.on('data', (chunk) => {
     send(host.ws, {
       type: 'tunnel_data',
-      tunnelId,
+      connId,
       data: chunk.toString('base64')
     });
   });
 
-  const onClose = () => closeTunnel(tunnelId, true);
+  const onClose = () => closeTunnel(connId, true);
   socket.on('close', onClose);
   socket.on('error', onClose);
 }
@@ -747,7 +747,7 @@ function handleHostAndInvite(ws, session, msg) {
   for (const s of relaySlots.values()) {
     if (s !== slot && s.hostKey === session.key) {
       s.hostKey = null;
-      for (const tunnelId of [...s.tunnels]) closeTunnel(tunnelId, false);
+      for (const connId of [...s.tunnels]) closeTunnel(connId, false);
     }
   }
 
@@ -780,8 +780,8 @@ function handleHostAndInvite(ws, session, msg) {
 
 function handleTunnelFromHost(ws, session, type, msg) {
   if (type === 'tunnel_data') {
-    const tunnelId = String(msg.tunnelId || '');
-    const entry = tunnels.get(tunnelId);
+    const connId = String(msg.connId || msg.tunnelId || '');
+    const entry = tunnels.get(connId);
     if (!entry) return;
     const slot = entry.slot;
     if (slot.hostKey !== session.key) return;
@@ -789,17 +789,17 @@ function handleTunnelFromHost(ws, session, type, msg) {
     try {
       entry.socket.write(Buffer.from(String(msg.data), 'base64'));
     } catch {
-      closeTunnel(tunnelId, true);
+      closeTunnel(connId, true);
     }
     return;
   }
 
   if (type === 'tunnel_close') {
-    const tunnelId = String(msg.tunnelId || '');
-    const entry = tunnels.get(tunnelId);
+    const connId = String(msg.connId || msg.tunnelId || '');
+    const entry = tunnels.get(connId);
     if (!entry) return;
     if (entry.slot.hostKey !== session.key) return;
-    closeTunnel(tunnelId, false);
+    closeTunnel(connId, false);
   }
 }
 
@@ -916,7 +916,7 @@ async function main() {
 
   const shutdown = async () => {
     for (const slot of relaySlots.values()) {
-      for (const tunnelId of [...slot.tunnels]) closeTunnel(tunnelId, false);
+      for (const connId of [...slot.tunnels]) closeTunnel(connId, false);
       try {
         slot.server.close();
       } catch {}

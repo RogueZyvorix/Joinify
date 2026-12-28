@@ -1,6 +1,7 @@
 package com.roguezyvorix.zyconnect.ui.screen;
 
 import com.roguezyvorix.zyconnect.auth.ElyAuthManager;
+import com.roguezyvorix.zyconnect.net.LanTunnelManager;
 import com.roguezyvorix.zyconnect.net.ZyconnectSocketClient;
 import com.roguezyvorix.zyconnect.ui.model.FriendEntry;
 import net.minecraft.client.gui.GuiGraphics;
@@ -863,6 +864,7 @@ public class ZyconnectScreen extends Screen {
             if (ok) {
                 hostingModal = false;
                 focus = Focus.NONE;
+                LanTunnelManager.setActiveLanPort(port);
                 setStatus(Component.translatable("zyconnect.status.host_success", port).getString(), false);
             } else {
                 setStatus(Component.translatable("zyconnect.status.host_failed_port", port).getString(), true);
@@ -1032,8 +1034,12 @@ public class ZyconnectScreen extends Screen {
             setStatus(Component.translatable("zyconnect.status.friend_offline").getString(), true);
             return;
         }
-        String address = getCurrentServerAddress();
-        ZyconnectSocketClient.sendInvite(friend.getName(), address);
+        if (isSingleplayerHost() && isLanPublished()) {
+            LanTunnelManager.sendHostAndInvite(friend.getName());
+        } else {
+            String address = getCurrentServerAddress();
+            ZyconnectSocketClient.sendInvite(friend.getName(), address);
+        }
         setStatus(Component.translatable("zyconnect.status.invite_sending", friend.getName()).getString(), false);
     }
 
