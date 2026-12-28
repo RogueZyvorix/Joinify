@@ -1,6 +1,7 @@
 package com.roguezyvorix.zyconnect.auth;
 
 import com.roguezyvorix.zyconnect.Zyconnect;
+import com.roguezyvorix.zyconnect.net.ZyconnectSocketClient;
 import net.minecraft.client.Minecraft;
 
 import java.net.URI;
@@ -71,6 +72,7 @@ public final class ElyAuthManager {
                 if (code == 200 || code == 204) {
                     status = Status.AUTHENTICATED;
                     Zyconnect.LOGGER.info("Ely.by auth: token tervalidasi (HTTP {})", code);
+                    ZyconnectSocketClient.onElyAuthenticated();
                 } else {
                     status = Status.OFFLINE_UNVERIFIED;
                     Zyconnect.LOGGER.warn("Ely.by auth: token ditolak (HTTP {})", code);
@@ -94,6 +96,10 @@ public final class ElyAuthManager {
 
     public static String getUuid() {
         return uuid;
+    }
+
+    public static String getAccessToken() {
+        return accessToken;
     }
 
     public static String getStatusLabel() {

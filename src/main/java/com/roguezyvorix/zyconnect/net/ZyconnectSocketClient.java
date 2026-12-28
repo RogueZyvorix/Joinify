@@ -1,0 +1,397 @@
+package com.roguezyvorix.zyconnect.net;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.roguezyvorix.zyconnect.Zyconnect;
+import com.roguezyvorix.zyconnect.auth.ElyAuthManager;
+import com.roguezyvorix.zyconnect.config.ZyconnectConfig;
+import com.roguezyvorix.zyconnect.ui.model.FriendEntry;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.WebSocket;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+public final class ZyconnectSocketClient {
+    public static final class ChatMessage {
+        public final String from;
+        public final String to;
+        public final String text;
+        public final long ts;
+
+        public ChatMessage(String from, String to, String text, long ts) {
+            this.from = from;
+            this.to = to;
+            this.text = text;
+            this.ts = ts;
+        }
+    }
+
+    public static final class InviteNotification {
+        public final String fromUsername;
+        public final String serverAddress;
+        public final long ts;
+
+        public InviteNotification(String fromUsername, String serverAddress, long ts) {
+            this.fromUsername = fromUsername;
+            this.serverAddress = serverAddress;
+            this.ts = ts;
+        }
+    }
+
+    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(5))
+            .build();
+
+    private static volatile WebSocket webSocket;
+    private static volatile boolean connecting = false;
+    private static volatile boolean authenticated = false;
+    private static volatile String statusMessage = "Belum terhubung ke server Zyconnect.";
+
+    private static final List<FriendEntry> friends = new CopyOnWriteArrayList<>();
+    private static final List<String> pending = new CopyOnWriteArrayList<>();
+    private static final Map<String, List<ChatMessage>> chats = Collections.synchronizedMap(new HashMap<>());
+    private static volatile InviteNotification lastInvite = null;
+
+    private ZyconnectSocketClient() {
+    }
+
+    public static void init() {
+        ZyconnectConfig.load();
+    }
+
+    public static synchronized void onElyAuthenticated() {
+        connectIfNeeded();
+    }
+
+    public static synchronized void connectIfNeeded() {
+        if (ElyAuthManager.getStatus() != ElyAuthManager.Status.AUTHENTICATED) {
+            statusMessage = "Menunggu autentikasi Ely.by...";
+            return;
+        }
+        WebSocket ws = webSocket;
+        if (ws != null && !ws.isOutputClosed()) {
+            if (!authenticated) {
+                sendAuth();
+            }
+            return;
+        }
+        if (connecting) {
+            return;
+        }
+        connecting = true;
+        statusMessage = "Menghubungkan ke server Zyconnect...";
+        try {
+            HTTP_CLIENT.newWebSocketBuilder()
+                    .connectTimeout(Duration.ofSeconds(5))
+                    .buildAsync(URI.create(ZyconnectConfig.getServerUrl()), new Listener())
+                    .whenComplete((socket, err) -> {
+                        connecting = false;
+                        if (err != null) {
+                            statusMessage = "Gagal konek ke server: " + safeMessage(err.getMessage());
+                            Zyconnect.LOGGER.warn("Zyconnect WS connect failed: {}", err.toString());
+                            webSocket = null;
+                            authenticated = false;
+                        } else {
+                            webSocket = socket;
+                            statusMessage = "Terhubung, autentikasi server...";
+                            Zyconnect.LOGGER.info("Zyconnect WS connected");
+                            sendAuth();
+                        }
+                    });
+        } catch (Exception e) {
+            connecting = false;
+            statusMessage = "Gagal konek ke server: " + safeMessage(e.getMessage());
+            Zyconnect.LOGGER.warn("Zyconnect WS connect error: {}", e.toString());
+        }
+    }
+
+    private static void sendAuth() {
+        JsonObject obj = new JsonObject();
+        obj.addProperty("type", "auth");
+        obj.addProperty("username", ElyAuthManager.getUsername());
+        obj.addProperty("uuid", ElyAuthManager.getUuid());
+        obj.addProperty("accessToken", ElyAuthManager.getAccessToken());
+        send(obj.toString());
+    }
+
+    public static void requestRefresh() {
+        if (!ensureConnected()) return;
+        send("{\"type\":\"refresh\"}");
+        statusMessage = "Refresh diminta...";
+    }
+
+    public static void sendAddFriend(String targetUsername) {
+        if (!ensureConnected()) return;
+        JsonObject obj = new JsonObject();
+        obj.addProperty("type", "add_friend");
+        obj.addProperty("targetUsername", targetUsername);
+        send(obj.toString());
+    }
+
+    public static void sendRespondFriend(String fromUsername, boolean accept) {
+        if (!ensureConnected()) return;
+        JsonObject obj = new JsonObject();
+        obj.addProperty("type", "respond_friend");
+        obj.addProperty("fromUsername", fromUsername);
+        obj.addProperty("accept", accept);
+        send(obj.toString());
+    }
+
+    public static void sendChat(String toUsername, String message) {
+        if (!ensureConnected()) return;
+        JsonObject obj = new JsonObject();
+        obj.addProperty("type", "chat");
+        obj.addProperty("toUsername", toUsername);
+        obj.addProperty("message", message);
+        send(obj.toString());
+    }
+
+    public static void sendInvite(String toUsername, String serverAddress) {
+        if (!ensureConnected()) return;
+        JsonObject obj = new JsonObject();
+        obj.addProperty("type", "invite");
+        obj.addProperty("toUsername", toUsername);
+        obj.addProperty("serverAddress", serverAddress);
+        send(obj.toString());
+    }
+
+    private static boolean ensureConnected() {
+        WebSocket ws = webSocket;
+        if (ws == null || ws.isOutputClosed()) {
+            statusMessage = "Belum terhubung ke server Zyconnect.";
+            connectIfNeeded();
+            return false;
+        }
+        if (!authenticated) {
+            statusMessage = "Menunggu autentikasi server...";
+            return false;
+        }
+        return true;
+    }
+
+    private static void send(String text) {
+        WebSocket ws = webSocket;
+        if (ws == null || ws.isOutputClosed()) {
+            return;
+        }
+        try {
+            ws.sendText(text, true);
+        } catch (Exception e) {
+            Zyconnect.LOGGER.warn("Zyconnect WS send failed: {}", e.toString());
+        }
+    }
+
+    public static List<FriendEntry> getFriends() {
+        return new ArrayList<>(friends);
+    }
+
+    public static List<String> getPending() {
+        return new ArrayList<>(pending);
+    }
+
+    public static List<ChatMessage> getChat(String friendName) {
+        synchronized (chats) {
+            List<ChatMessage> list = chats.get(normalizeKey(friendName));
+            if (list == null) return new ArrayList<>();
+            return new ArrayList<>(list);
+        }
+    }
+
+    public static String getStatusMessage() {
+        return statusMessage;
+    }
+
+    public static InviteNotification getLastInvite() {
+        return lastInvite;
+    }
+
+    public static void clearLastInvite() {
+        lastInvite = null;
+    }
+
+    public static boolean isAuthenticated() {
+        return authenticated;
+    }
+
+    private static void onMessage(String text) {
+        try {
+            JsonObject obj = JsonParser.parseString(text).getAsJsonObject();
+            String type = getString(obj, "type");
+            runOnClient(() -> handleMessage(type, obj));
+        } catch (Exception e) {
+            Zyconnect.LOGGER.warn("Zyconnect WS bad message: {}", e.toString());
+        }
+    }
+
+    private static void handleMessage(String type, JsonObject obj) {
+        switch (type) {
+            case "auth_ok" -> {
+                authenticated = true;
+                statusMessage = "Terhubung sebagai " + getString(obj, "username");
+            }
+            case "sync" -> {
+                authenticated = true;
+                applySync(obj);
+                statusMessage = "Sinkronisasi berhasil.";
+            }
+            case "chat" -> handleChatMessage(obj);
+            case "invite" -> handleInviteMessage(obj);
+            case "friend_request" -> {
+                String from = getString(obj, "fromUsername");
+                statusMessage = "Permintaan teman dari " + from;
+            }
+            case "info" -> statusMessage = getString(obj, "message");
+            case "error" -> statusMessage = "Error: " + getString(obj, "message");
+            case "pong" -> {
+            }
+            default -> {
+            }
+        }
+    }
+
+    private static void applySync(JsonObject obj) {
+        friends.clear();
+        JsonArray friendsArr = obj.has("friends") && obj.get("friends").isJsonArray() ? obj.getAsJsonArray("friends") : new JsonArray();
+        for (JsonElement el : friendsArr) {
+            if (!el.isJsonObject()) continue;
+            JsonObject f = el.getAsJsonObject();
+            String name = getString(f, "username");
+            boolean online = f.has("online") && f.get("online").isJsonPrimitive() && f.get("online").getAsBoolean();
+            if (!name.isEmpty()) {
+                friends.add(new FriendEntry(name, online));
+            }
+        }
+
+        pending.clear();
+        JsonArray pendingArr = obj.has("pending") && obj.get("pending").isJsonArray() ? obj.getAsJsonArray("pending") : new JsonArray();
+        for (JsonElement el : pendingArr) {
+            if (!el.isJsonObject()) continue;
+            JsonObject p = el.getAsJsonObject();
+            String name = getString(p, "username");
+            if (!name.isEmpty()) {
+                pending.add(name);
+            }
+        }
+    }
+
+    private static void handleChatMessage(JsonObject obj) {
+        String from = getString(obj, "fromUsername");
+        String to = getString(obj, "toUsername");
+        String message = getString(obj, "message");
+        long ts = obj.has("ts") ? obj.get("ts").getAsLong() : System.currentTimeMillis();
+        if (from.isEmpty() || to.isEmpty()) return;
+
+        String me = ElyAuthManager.getUsername();
+        String peer = from.equalsIgnoreCase(me) ? to : from;
+        String key = normalizeKey(peer);
+        synchronized (chats) {
+            List<ChatMessage> list = chats.computeIfAbsent(key, k -> new ArrayList<>());
+            list.add(new ChatMessage(from, to, message, ts));
+            if (list.size() > 50) {
+                chats.put(key, new ArrayList<>(list.subList(list.size() - 50, list.size())));
+            }
+        }
+        statusMessage = "Chat baru dari " + from;
+    }
+
+    private static void handleInviteMessage(JsonObject obj) {
+        String from = getString(obj, "fromUsername");
+        String serverAddress = getString(obj, "serverAddress");
+        long ts = obj.has("ts") ? obj.get("ts").getAsLong() : System.currentTimeMillis();
+        lastInvite = new InviteNotification(from, serverAddress, ts);
+        statusMessage = "Invite dari " + from + " ke " + serverAddress;
+
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player != null) {
+            mc.player.displayClientMessage(Component.literal("[Zyconnect] " + from + " mengundangmu ke " + serverAddress), false);
+        }
+    }
+
+    private static String getString(JsonObject obj, String key) {
+        if (obj == null || key == null || !obj.has(key) || obj.get(key).isJsonNull()) {
+            return "";
+        }
+        try {
+            return obj.get(key).getAsString();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private static String normalizeKey(String name) {
+        return name == null ? "" : name.trim().toLowerCase();
+    }
+
+    private static String safeMessage(String msg) {
+        if (msg == null || msg.isBlank()) return "unknown error";
+        return msg;
+    }
+
+    private static void runOnClient(Runnable runnable) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null) {
+            return;
+        }
+        mc.execute(runnable);
+    }
+
+    private static final class Listener implements WebSocket.Listener {
+        private final StringBuilder buffer = new StringBuilder();
+
+        @Override
+        public void onOpen(WebSocket webSocket) {
+            Zyconnect.LOGGER.info("Zyconnect WS opened");
+            webSocket.request(1);
+        }
+
+        @Override
+        public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
+            buffer.append(data);
+            if (last) {
+                String message = buffer.toString();
+                buffer.setLength(0);
+                onMessage(message);
+            }
+            webSocket.request(1);
+            return CompletableFuture.completedFuture(null);
+        }
+
+        @Override
+        public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
+            runOnClient(() -> {
+                authenticated = false;
+                if (ZyconnectSocketClient.webSocket == webSocket) {
+                    ZyconnectSocketClient.webSocket = null;
+                }
+                statusMessage = "Koneksi server terputus.";
+            });
+            Zyconnect.LOGGER.warn("Zyconnect WS closed: {} {}", statusCode, reason);
+            return CompletableFuture.completedFuture(null);
+        }
+
+        @Override
+        public void onError(WebSocket webSocket, Throwable error) {
+            runOnClient(() -> {
+                authenticated = false;
+                if (ZyconnectSocketClient.webSocket == webSocket) {
+                    ZyconnectSocketClient.webSocket = null;
+                }
+                statusMessage = "Koneksi server error: " + safeMessage(error.getMessage());
+            });
+            Zyconnect.LOGGER.warn("Zyconnect WS error: {}", error.toString());
+        }
+    }
+}

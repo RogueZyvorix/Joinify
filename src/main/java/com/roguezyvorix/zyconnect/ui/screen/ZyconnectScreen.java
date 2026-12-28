@@ -1,16 +1,18 @@
 package com.roguezyvorix.zyconnect.ui.screen;
 
 import com.roguezyvorix.zyconnect.auth.ElyAuthManager;
+import com.roguezyvorix.zyconnect.net.ZyconnectSocketClient;
 import com.roguezyvorix.zyconnect.ui.model.FriendEntry;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 public class ZyconnectScreen extends Screen {
     private static final int SIDEBAR_WIDTH = 240;
@@ -48,32 +50,12 @@ public class ZyconnectScreen extends Screen {
         CHAT
     }
 
-    private static class ChatMessage {
-        final String sender;
-        final String text;
-
-        ChatMessage(String sender, String text) {
-            this.sender = sender;
-            this.text = text;
-        }
-    }
-
-    private static class PendingRequest {
-        final String name;
-
-        PendingRequest(String name) {
-            this.name = name;
-        }
-    }
-
     private final Screen parent;
-    private final List<FriendEntry> friends = new ArrayList<>();
-    private final List<PendingRequest> pendingRequests = new ArrayList<>();
-    private final Map<String, List<ChatMessage>> chatHistory = new HashMap<>();
     private int selectedIndex = -1;
+    private String selectedFriendName = "";
     private Tab activeTab = Tab.FRIENDS;
     private Focus focus = Focus.NONE;
-    private String statusText = "Ready";
+    private String statusText = "";
     private boolean statusError = false;
     private boolean addingFriend = false;
     private String addFriendInput = "";
@@ -82,39 +64,24 @@ public class ZyconnectScreen extends Screen {
     public ZyconnectScreen(Screen parent) {
         super(Component.literal("Zyconnect"));
         this.parent = parent;
-        loadDummyFriends();
-        loadDummyPending();
-        seedDummyChats();
+        ZyconnectSocketClient.connectIfNeeded();
+        statusText = ZyconnectSocketClient.getStatusMessage();
     }
 
-    private void loadDummyFriends() {
-        friends.clear();
-        friends.add(new FriendEntry("Alex", true));
-        friends.add(new FriendEntry("Bima", false));
-        friends.add(new FriendEntry("Citra", true));
-        selectedIndex = -1;
+    private List<FriendEntry> friends() {
+        return ZyconnectSocketClient.getFriends();
     }
 
-    private void loadDummyPending() {
-        pendingRequests.clear();
-        pendingRequests.add(new PendingRequest("Deni"));
+    private List<String> pending() {
+        return ZyconnectSocketClient.getPending();
     }
 
-    private void seedDummyChats() {
-        chatHistory.clear();
-        chatHistory.put("Alex", new ArrayList<>(List.of(
-                new ChatMessage("Alex", "Hey!"),
-                new ChatMessage("You", "Siap, ayo main."),
-                new ChatMessage("Alex", "Gas join!")
-        )));
-        chatHistory.put("Bima", new ArrayList<>(List.of(
-                new ChatMessage("Bima", "Lagi offline dulu ya."),
-                new ChatMessage("You", "Oke, kabarin kalau on.")
-        )));
-        chatHistory.put("Citra", new ArrayList<>(List.of(
-                new ChatMessage("Citra", "Halo!"),
-                new ChatMessage("You", "Hai Citra, siap?")
-        )));
+    private List<ZyconnectSocketClient.ChatMessage> chatMessages() {
+        FriendEntry selected = getSelectedFriend();
+        if (selected == null) {
+            return new ArrayList<>();
+        }
+        return ZyconnectSocketClient.getChat(selected.getName());
     }
 
     private boolean isFullScreenMode() {
@@ -130,16 +97,29 @@ public class ZyconnectScreen extends Screen {
         return isFullScreenMode() ? 0 : this.width - SIDEBAR_WIDTH;
     }
 
-    private int panelWidth() {
-        return isFullScreenMode() ? this.width : SIDEBAR_WIDTH;
-    }
-
     @Override
     public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+        syncSelection();
         if (isFullScreenMode()) {
             renderFullScreen(context, mouseX, mouseY);
         } else {
             renderSidebar(context, mouseX, mouseY);
+        }
+    }
+
+    private void syncSelection() {
+        List<FriendEntry> friends = friends();
+        if (selectedFriendName == null || selectedFriendName.isEmpty()) {
+            selectedIndex = -1;
+            return;
+        }
+        selectedIndex = -1;
+        for (int i = 0; i < friends.size(); i++) {
+            if (friends.get(i).getName().equalsIgnoreCase(selectedFriendName)) {
+                selectedIndex = i;
+                selectedFriendName = friends.get(i).getName();
+                return;
+            }
         }
     }
 
@@ -176,7 +156,7 @@ public class ZyconnectScreen extends Screen {
         drawButton(context, mouseX, mouseY, left + PADDING, buttonsY2, halfW, BUTTON_HEIGHT, "Join");
         drawButton(context, mouseX, mouseY, left + PADDING + halfW + 6, buttonsY2, halfW, BUTTON_HEIGHT, "Invite");
 
-        drawStatusBar(context, left, right, bottom);
+        drawStatusBar(context, left, right, bottom, mouseX, mouseY);
     }
 
     private void renderFullScreen(GuiGraphics context, int mouseX, int mouseY) {
@@ -204,13 +184,12 @@ public class ZyconnectScreen extends Screen {
         int rightColLeft = leftColRight + 10;
         int rightColRight = right - PADDING;
 
-        // Divider
         context.fill(leftColRight + 4, contentTop - 2, leftColRight + 5, contentBottom, 0xFF2A3440);
 
         renderLeftColumn(context, mouseX, mouseY, leftColLeft, leftColRight, contentTop, contentBottom);
         renderChatColumn(context, mouseX, mouseY, rightColLeft, rightColRight, contentTop, contentBottom);
 
-        drawStatusBar(context, left, right, bottom);
+        drawStatusBar(context, left, right, bottom, mouseX, mouseY);
     }
 
     private void drawHeader(GuiGraphics context, int mouseX, int mouseY, int left, int top, int right) {
@@ -262,7 +241,6 @@ public class ZyconnectScreen extends Screen {
     }
 
     private void renderLeftColumn(GuiGraphics context, int mouseX, int mouseY, int left, int right, int top, int bottom) {
-        // Tabs
         int tabW = (right - left - 6) / 2;
         drawTab(context, mouseX, mouseY, left, top, tabW, BUTTON_HEIGHT, "Friends", activeTab == Tab.FRIENDS);
         drawTab(context, mouseX, mouseY, left + tabW + 6, top, tabW, BUTTON_HEIGHT, "Pending", activeTab == Tab.PENDING);
@@ -289,19 +267,20 @@ public class ZyconnectScreen extends Screen {
     }
 
     private void renderPendingList(GuiGraphics context, int mouseX, int mouseY, int left, int right, int rowY, int listBottom) {
-        if (pendingRequests.isEmpty()) {
+        List<String> pending = pending();
+        if (pending.isEmpty()) {
             context.drawString(this.font, "Tidak ada permintaan", left, rowY + 4, COLOR_MUTED, true);
             return;
         }
-        for (int i = 0; i < pendingRequests.size(); i++) {
+        for (int i = 0; i < pending.size(); i++) {
             int y = rowY + i * (ROW_HEIGHT + 4);
             if (y + ROW_HEIGHT > listBottom) {
                 break;
             }
-            PendingRequest req = pendingRequests.get(i);
+            String name = pending.get(i);
             boolean hover = isHovering(mouseX, mouseY, left, y, right - left, ROW_HEIGHT + 2);
             context.fill(left, y, right, y + ROW_HEIGHT + 2, hover ? COLOR_ROW_HOVER : COLOR_ROW_BG);
-            context.drawString(this.font, req.name, left + 6, y + 6, COLOR_TEXT, true);
+            context.drawString(this.font, name, left + 6, y + 6, COLOR_TEXT, true);
 
             int declineW = 50;
             int acceptW = 46;
@@ -330,26 +309,27 @@ public class ZyconnectScreen extends Screen {
         if (selected == null) {
             context.drawString(this.font, "Pilih teman untuk mulai chat.", left + 8, chatTop + 10, COLOR_MUTED, true);
         } else {
-            List<ChatMessage> messages = chatHistory.get(selected.getName());
-            if (messages == null || messages.isEmpty()) {
+            List<ZyconnectSocketClient.ChatMessage> messages = chatMessages();
+            if (messages.isEmpty()) {
                 context.drawString(this.font, "Belum ada pesan.", left + 8, chatTop + 10, COLOR_MUTED, true);
             } else {
                 int msgY = chatTop + 8;
                 int maxY = chatBottom - 12;
-                for (ChatMessage msg : messages) {
+                int start = Math.max(0, messages.size() - ((chatBottom - chatTop - 16) / 12));
+                for (int i = start; i < messages.size(); i++) {
+                    ZyconnectSocketClient.ChatMessage msg = messages.get(i);
                     if (msgY > maxY) {
                         break;
                     }
-                    String line = msg.sender + ": " + msg.text;
+                    String line = msg.from + ": " + msg.text;
                     String clipped = trimToWidth(line, (right - left) - 16);
-                    int color = "You".equals(msg.sender) ? COLOR_ACCENT : COLOR_TEXT;
+                    int color = ElyAuthManager.getUsername().equalsIgnoreCase(msg.from) ? COLOR_ACCENT : COLOR_TEXT;
                     context.drawString(this.font, clipped, left + 8, msgY, color, true);
                     msgY += 12;
                 }
             }
         }
 
-        // Chat input
         int sendW = 50;
         int inputW = (right - left) - sendW - 6;
         drawInputBox(context, left, inputY, inputW, 18, chatInput, focus == Focus.CHAT);
@@ -357,6 +337,7 @@ public class ZyconnectScreen extends Screen {
     }
 
     private void renderFriendList(GuiGraphics context, int mouseX, int mouseY, int left, int right, int rowY, int listBottom) {
+        List<FriendEntry> friends = friends();
         if (friends.isEmpty()) {
             context.drawString(this.font, "Belum ada teman", left + PADDING, rowY + 4, COLOR_MUTED, true);
             return;
@@ -446,16 +427,34 @@ public class ZyconnectScreen extends Screen {
         context.drawString(this.font, label, x + (w - textW) / 2, y + (h - 8) / 2, active ? COLOR_ACCENT : COLOR_TEXT, true);
     }
 
-    private void drawStatusBar(GuiGraphics context, int left, int right, int bottom) {
+    private void drawStatusBar(GuiGraphics context, int left, int right, int bottom, int mouseX, int mouseY) {
         int statusTop = bottom - STATUS_HEIGHT;
         context.fill(left, statusTop, right, statusTop + 1, 0xFF2A3440);
         context.fill(left, statusTop, right, bottom, 0xFF12181E);
-        String statusPrefix = "Status: ";
-        context.drawString(this.font, statusPrefix, left + PADDING, statusTop + 10, COLOR_MUTED, true);
-        int prefixW = this.font.width(statusPrefix);
-        int statusColor = statusError ? COLOR_ERROR : COLOR_TEXT;
-        String clippedStatus = trimToWidth(statusText, (right - left) - PADDING * 2 - prefixW);
-        context.drawString(this.font, clippedStatus, left + PADDING + prefixW, statusTop + 10, statusColor, true);
+
+        String line1 = "Status: " + currentStatusLine();
+        int line1Color = statusError ? COLOR_ERROR : COLOR_TEXT;
+        context.drawString(this.font, trimToWidth(line1, (right - left) - PADDING * 2), left + PADDING, statusTop + 6, line1Color, true);
+
+        ZyconnectSocketClient.InviteNotification invite = ZyconnectSocketClient.getLastInvite();
+        if (invite != null) {
+            String inviteText = "Invite: " + invite.fromUsername + " -> " + invite.serverAddress;
+            int btnW = 54;
+            int btnX = right - PADDING - btnW;
+            int btnY = statusTop + 20;
+            drawSmallButton(context, mouseX, mouseY, btnX, btnY, btnW, 14, "Join");
+            context.drawString(this.font, trimToWidth(inviteText, (right - left) - PADDING * 3 - btnW), left + PADDING, statusTop + 24, 0xFF7DD3FC, true);
+        } else {
+            String hint = "Server: " + ZyconnectSocketClient.getStatusMessage();
+            context.drawString(this.font, trimToWidth(hint, (right - left) - PADDING * 2), left + PADDING, statusTop + 24, COLOR_MUTED, true);
+        }
+    }
+
+    private String currentStatusLine() {
+        if (statusText != null && !statusText.isEmpty()) {
+            return statusText;
+        }
+        return ZyconnectSocketClient.getStatusMessage();
     }
 
     private boolean isHovering(int mouseX, int mouseY, int x, int y, int w, int h) {
@@ -527,6 +526,9 @@ public class ZyconnectScreen extends Screen {
         if (handleLoginButtonClick(mx, my, right, top)) {
             return true;
         }
+        if (handleInviteJoinClick(mx, my, left, right, bottom)) {
+            return true;
+        }
 
         int listTop = HEADER_HEIGHT + PADDING;
         int rowY = listTop + 12;
@@ -548,7 +550,7 @@ public class ZyconnectScreen extends Screen {
             return true;
         }
         if (isHovering(mx, my, left + PADDING + halfW + 6, buttonsY1, halfW, BUTTON_HEIGHT)) {
-            refreshFriends();
+            refreshData();
             return true;
         }
         if (isHovering(mx, my, left + PADDING, buttonsY2, halfW, BUTTON_HEIGHT)) {
@@ -579,6 +581,9 @@ public class ZyconnectScreen extends Screen {
         if (handleLoginButtonClick(mx, my, right, top)) {
             return true;
         }
+        if (handleInviteJoinClick(mx, my, left, right, bottom)) {
+            return true;
+        }
 
         int contentTop = top + HEADER_HEIGHT + PADDING;
         int contentBottom = bottom - STATUS_HEIGHT - PADDING;
@@ -588,7 +593,6 @@ public class ZyconnectScreen extends Screen {
         int rightColLeft = leftColRight + 10;
         int rightColRight = right - PADDING;
 
-        // Tabs
         int tabW = (leftColRight - leftColLeft - 6) / 2;
         if (isHovering(mx, my, leftColLeft, contentTop, tabW, BUTTON_HEIGHT)) {
             activeTab = Tab.FRIENDS;
@@ -627,11 +631,10 @@ public class ZyconnectScreen extends Screen {
             return true;
         }
         if (isHovering(mx, my, leftColLeft + 96, addBtnY, 70, BUTTON_HEIGHT)) {
-            refreshFriends();
+            refreshData();
             return true;
         }
 
-        // Chat input and send
         int inputY = contentBottom - 20;
         int sendW = 50;
         int inputW = (rightColRight - rightColLeft) - sendW - 6;
@@ -645,7 +648,6 @@ public class ZyconnectScreen extends Screen {
             return true;
         }
 
-        // Click elsewhere in full screen unfocuses chat unless add-friend is active
         if (focus == Focus.CHAT) {
             focus = Focus.NONE;
         }
@@ -653,6 +655,7 @@ public class ZyconnectScreen extends Screen {
     }
 
     private boolean handleFriendListClick(int mx, int my, int left, int right, int rowY, int listBottom) {
+        List<FriendEntry> friends = friends();
         for (int i = 0; i < friends.size(); i++) {
             int y = rowY + i * ROW_HEIGHT;
             if (y + ROW_HEIGHT > listBottom) {
@@ -660,7 +663,8 @@ public class ZyconnectScreen extends Screen {
             }
             if (isHovering(mx, my, left + PADDING, y, (right - left) - PADDING * 2, ROW_HEIGHT - 2)) {
                 selectedIndex = i;
-                setStatus("Selected: " + friends.get(i).getName(), false);
+                selectedFriendName = friends.get(i).getName();
+                setStatus("Selected: " + selectedFriendName, false);
                 return true;
             }
         }
@@ -668,7 +672,8 @@ public class ZyconnectScreen extends Screen {
     }
 
     private boolean handlePendingListClick(int mx, int my, int left, int right, int rowY, int listBottom) {
-        for (int i = 0; i < pendingRequests.size(); i++) {
+        List<String> pending = pending();
+        for (int i = 0; i < pending.size(); i++) {
             int y = rowY + i * (ROW_HEIGHT + 4);
             if (y + ROW_HEIGHT > listBottom) {
                 break;
@@ -677,14 +682,15 @@ public class ZyconnectScreen extends Screen {
             int acceptW = 46;
             int declineX = right - declineW - 2;
             int acceptX = declineX - acceptW - 4;
-            PendingRequest req = pendingRequests.get(i);
+            String name = pending.get(i);
             if (isHovering(mx, my, acceptX, y + 2, acceptW, 16)) {
-                acceptPendingRequest(i);
+                ZyconnectSocketClient.sendRespondFriend(name, true);
+                setStatus("Menerima permintaan: " + name, false);
                 return true;
             }
             if (isHovering(mx, my, declineX, y + 2, declineW, 16)) {
-                setStatus("Permintaan ditolak: " + req.name, false);
-                pendingRequests.remove(i);
+                ZyconnectSocketClient.sendRespondFriend(name, false);
+                setStatus("Menolak permintaan: " + name, false);
                 return true;
             }
         }
@@ -712,6 +718,22 @@ public class ZyconnectScreen extends Screen {
         return false;
     }
 
+    private boolean handleInviteJoinClick(int mx, int my, int left, int right, int bottom) {
+        ZyconnectSocketClient.InviteNotification invite = ZyconnectSocketClient.getLastInvite();
+        if (invite == null) {
+            return false;
+        }
+        int statusTop = bottom - STATUS_HEIGHT;
+        int btnW = 54;
+        int btnX = right - PADDING - btnW;
+        int btnY = statusTop + 20;
+        if (isHovering(mx, my, btnX, btnY, btnW, 14)) {
+            joinServerAddress(invite.serverAddress);
+            return true;
+        }
+        return false;
+    }
+
     private void toggleAddFriend() {
         addingFriend = !addingFriend;
         if (addingFriend) {
@@ -727,16 +749,9 @@ public class ZyconnectScreen extends Screen {
         }
     }
 
-    private void refreshFriends() {
-        loadDummyFriends();
-        loadDummyPending();
-        seedDummyChats();
-        addingFriend = false;
-        addFriendInput = "";
-        chatInput = "";
-        focus = Focus.NONE;
-        activeTab = Tab.FRIENDS;
-        setStatus("Refreshed", false);
+    private void refreshData() {
+        ZyconnectSocketClient.requestRefresh();
+        setStatus("Refresh diminta...", false);
     }
 
     private void handleJoin() {
@@ -762,7 +777,22 @@ public class ZyconnectScreen extends Screen {
             setStatus("Teman sedang offline", true);
             return;
         }
-        setStatus("Invited " + friend.getName() + " to game!", false);
+        String address = getCurrentServerAddress();
+        ZyconnectSocketClient.sendInvite(friend.getName(), address);
+        setStatus("Mengirim invite ke " + friend.getName() + "...", false);
+    }
+
+    private String getCurrentServerAddress() {
+        if (this.minecraft == null) {
+            return "Unknown";
+        }
+        if (this.minecraft.getCurrentServer() != null && this.minecraft.getCurrentServer().ip != null && !this.minecraft.getCurrentServer().ip.isBlank()) {
+            return this.minecraft.getCurrentServer().ip;
+        }
+        if (this.minecraft.hasSingleplayerServer()) {
+            return "Singleplayer/LAN";
+        }
+        return "Singleplayer/LAN";
     }
 
     private void confirmAddFriend() {
@@ -771,35 +801,11 @@ public class ZyconnectScreen extends Screen {
             setStatus("Nama teman tidak boleh kosong", true);
             return;
         }
-        for (FriendEntry friend : friends) {
-            if (friend.getName().equalsIgnoreCase(name)) {
-                setStatus("Nama teman sudah ada", true);
-                return;
-            }
-        }
-        friends.add(new FriendEntry(name, false));
-        selectedIndex = friends.size() - 1;
+        ZyconnectSocketClient.sendAddFriend(name);
         addFriendInput = "";
         addingFriend = false;
         focus = Focus.NONE;
-        setStatus("Teman ditambahkan: " + name, false);
-    }
-
-    private void acceptPendingRequest(int index) {
-        if (index < 0 || index >= pendingRequests.size()) {
-            return;
-        }
-        PendingRequest req = pendingRequests.remove(index);
-        for (FriendEntry friend : friends) {
-            if (friend.getName().equalsIgnoreCase(req.name)) {
-                setStatus("Sudah ada di daftar teman: " + req.name, true);
-                return;
-            }
-        }
-        friends.add(new FriendEntry(req.name, false));
-        selectedIndex = friends.size() - 1;
-        activeTab = Tab.FRIENDS;
-        setStatus("Permintaan diterima: " + req.name, false);
+        setStatus("Mengirim permintaan pertemanan ke " + name + "...", false);
     }
 
     private void sendChatMessage() {
@@ -813,15 +819,42 @@ public class ZyconnectScreen extends Screen {
             setStatus("Pesan tidak boleh kosong", true);
             return;
         }
-        List<ChatMessage> messages = chatHistory.computeIfAbsent(friend.getName(), k -> new ArrayList<>());
-        messages.add(new ChatMessage("You", msg));
+        ZyconnectSocketClient.sendChat(friend.getName(), msg);
         chatInput = "";
         focus = Focus.CHAT;
-        setStatus("Pesan terkirim ke " + friend.getName(), false);
+        setStatus("Mengirim pesan...", false);
+    }
+
+    private void joinServerAddress(String address) {
+        if (this.minecraft == null || address == null || address.isBlank()) {
+            setStatus("Alamat server tidak valid", true);
+            return;
+        }
+        if ("Singleplayer/LAN".equalsIgnoreCase(address) || "Unknown".equalsIgnoreCase(address)) {
+            setStatus("Invite ini bukan alamat server multiplayer langsung.", true);
+            return;
+        }
+        try {
+            //? if >=1.20.5 {
+            ServerAddress serverAddress = ServerAddress.parseString(address);
+            ServerData serverData = new ServerData("Zyconnect Invite", address, ServerData.Type.OTHER);
+            ConnectScreen.startConnecting(this, this.minecraft, serverAddress, serverData, false, null);
+            //?} else {
+            /*ServerAddress serverAddress = ServerAddress.parseString(address);
+            ServerData serverData = new ServerData("Zyconnect Invite", address, false);
+            ConnectScreen.startConnecting(this, this.minecraft, serverAddress, serverData, false);*/
+            //?}
+        } catch (Exception e) {
+            setStatus("Gagal join server: " + e.getMessage(), true);
+        }
     }
 
     private FriendEntry getSelectedFriend() {
-        if (selectedIndex < 0 || selectedIndex >= friends.size()) {
+        if (selectedIndex < 0) {
+            return null;
+        }
+        List<FriendEntry> friends = friends();
+        if (selectedIndex >= friends.size()) {
             return null;
         }
         return friends.get(selectedIndex);
