@@ -46,3 +46,4 @@ replay_*.log
 # zyconnect server
 Server/node_modules/
 Server/data/
+Server/
