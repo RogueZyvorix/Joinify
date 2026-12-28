@@ -47,7 +47,8 @@ public class ZyconnectScreen extends Screen {
     private enum Focus {
         NONE,
         ADD_FRIEND,
-        CHAT
+        CHAT,
+        HOST_PORT
     }
 
     private final Screen parent;
@@ -60,9 +61,14 @@ public class ZyconnectScreen extends Screen {
     private boolean addingFriend = false;
     private String addFriendInput = "";
     private String chatInput = "";
+    private boolean hostingModal = false;
+    private int hostGameModeIndex = 0;
+    private boolean hostAllowCheats = false;
+    private boolean hostOnlineMode = false;
+    private String hostPort = "25565";
 
     public ZyconnectScreen(Screen parent) {
-        super(Component.literal("Zyconnect"));
+        super(Component.translatable("zyconnect.ui.title"));
         this.parent = parent;
         ZyconnectSocketClient.connectIfNeeded();
         statusText = ZyconnectSocketClient.getStatusMessage();
@@ -137,7 +143,7 @@ public class ZyconnectScreen extends Screen {
         drawHeader(context, mouseX, mouseY, left, top, right);
 
         int listTop = top + HEADER_HEIGHT + PADDING;
-        context.drawString(this.font, "Teman", left + PADDING, listTop, COLOR_MUTED, true);
+        context.drawString(this.font, Component.translatable("zyconnect.ui.friends"), left + PADDING, listTop, COLOR_MUTED, true);
 
         int rowY = listTop + 12;
         int listBottom = bottom - STATUS_HEIGHT - PADDING - 44;
@@ -146,13 +152,14 @@ public class ZyconnectScreen extends Screen {
         int buttonsY2 = bottom - STATUS_HEIGHT - PADDING - 18;
         int buttonsY1 = buttonsY2 - 22;
         int halfW = (SIDEBAR_WIDTH - PADDING * 2 - 6) / 2;
-        drawButton(context, mouseX, mouseY, left + PADDING, buttonsY1, halfW, BUTTON_HEIGHT, "Add Friend");
-        drawButton(context, mouseX, mouseY, left + PADDING + halfW + 6, buttonsY1, halfW, BUTTON_HEIGHT, "Refresh");
-        drawButton(context, mouseX, mouseY, left + PADDING, buttonsY2, halfW, BUTTON_HEIGHT, "Join");
-        drawButton(context, mouseX, mouseY, left + PADDING + halfW + 6, buttonsY2, halfW, BUTTON_HEIGHT, "Invite");
+        drawButton(context, mouseX, mouseY, left + PADDING, buttonsY1, halfW, BUTTON_HEIGHT, Component.translatable("zyconnect.ui.add_friend"));
+        drawButton(context, mouseX, mouseY, left + PADDING + halfW + 6, buttonsY1, halfW, BUTTON_HEIGHT, Component.translatable("zyconnect.ui.refresh"));
+        drawButton(context, mouseX, mouseY, left + PADDING, buttonsY2, halfW, BUTTON_HEIGHT, Component.translatable("zyconnect.ui.join"));
+        drawButton(context, mouseX, mouseY, left + PADDING + halfW + 6, buttonsY2, halfW, BUTTON_HEIGHT, shouldShowHostButton() ? Component.translatable("zyconnect.ui.host_world") : Component.translatable("zyconnect.ui.invite"));
 
         drawStatusBar(context, left, right, bottom, mouseX, mouseY);
         renderAddFriendModal(context, mouseX, mouseY);
+        renderHostWorldModal(context, mouseX, mouseY);
     }
 
     private void renderFullScreen(GuiGraphics context, int mouseX, int mouseY) {
@@ -187,12 +194,13 @@ public class ZyconnectScreen extends Screen {
 
         drawStatusBar(context, left, right, bottom, mouseX, mouseY);
         renderAddFriendModal(context, mouseX, mouseY);
+        renderHostWorldModal(context, mouseX, mouseY);
     }
 
     private void drawHeader(GuiGraphics context, int mouseX, int mouseY, int left, int top, int right) {
         context.fill(left, top, right, top + HEADER_HEIGHT, COLOR_HEADER_BG);
         context.fill(left, top + HEADER_HEIGHT - 1, right, top + HEADER_HEIGHT, COLOR_PANEL_BORDER);
-        context.drawString(this.font, "Zyconnect", left + PADDING, top + 6, COLOR_ACCENT, true);
+        context.drawString(this.font, Component.translatable("zyconnect.ui.title"), left + PADDING, top + 6, COLOR_ACCENT, true);
 
         int closeX = right - PADDING - 12;
         int closeY = top + 6;
@@ -204,10 +212,10 @@ public class ZyconnectScreen extends Screen {
             int btnH = 14;
             int btnX = closeX - 6 - btnW;
             int btnY = top + 4;
-            drawSmallButton(context, mouseX, mouseY, btnX, btnY, btnW, btnH, "Login Ely.by");
+            drawSmallButton(context, mouseX, mouseY, btnX, btnY, btnW, btnH, Component.translatable("zyconnect.ui.login_elyby"));
         }
 
-        String account = "Akun: " + ElyAuthManager.getUsername() + " (" + ElyAuthManager.getStatusLabel() + ")";
+        Component account = Component.translatable("zyconnect.ui.account", ElyAuthManager.getUsername(), ElyAuthManager.getStatusLabel());
         int maxAccountW = (right - left) - PADDING * 2;
         context.drawString(this.font, trimToWidth(account, Math.max(40, maxAccountW)), left + PADDING, top + 24, authColor(), true);
     }
@@ -231,7 +239,7 @@ public class ZyconnectScreen extends Screen {
         int btnY = top + 4;
         if (isHovering(mx, my, btnX, btnY, btnW, btnH)) {
             ElyAuthManager.verifyAsync();
-            setStatus("Cek sesi Ely.by... login via launcher Ely.by lalu coba lagi.", false);
+            setStatus(Component.translatable("zyconnect.status.ely_login_hint").getString(), false);
             return true;
         }
         return false;
@@ -239,29 +247,29 @@ public class ZyconnectScreen extends Screen {
 
     private void renderLeftColumn(GuiGraphics context, int mouseX, int mouseY, int left, int right, int top, int bottom) {
         int tabW = (right - left - 6) / 2;
-        drawTab(context, mouseX, mouseY, left, top, tabW, BUTTON_HEIGHT, "Friends", activeTab == Tab.FRIENDS);
-        drawTab(context, mouseX, mouseY, left + tabW + 6, top, tabW, BUTTON_HEIGHT, "Pending", activeTab == Tab.PENDING);
+        drawTab(context, mouseX, mouseY, left, top, tabW, BUTTON_HEIGHT, Component.translatable("zyconnect.ui.friends"), activeTab == Tab.FRIENDS);
+        drawTab(context, mouseX, mouseY, left + tabW + 6, top, tabW, BUTTON_HEIGHT, Component.translatable("zyconnect.ui.pending"), activeTab == Tab.PENDING);
 
         int listTop = top + BUTTON_HEIGHT + 10;
         int listBottom = bottom - 22;
 
         if (activeTab == Tab.FRIENDS) {
-            context.drawString(this.font, "Teman", left, listTop - 10, COLOR_MUTED, true);
+            context.drawString(this.font, Component.translatable("zyconnect.ui.friends"), left, listTop - 10, COLOR_MUTED, true);
             renderFriendList(context, mouseX, mouseY, left - PADDING, right + PADDING, listTop, listBottom);
         } else {
-            context.drawString(this.font, "Permintaan masuk", left, listTop - 10, COLOR_MUTED, true);
+            context.drawString(this.font, Component.translatable("zyconnect.ui.pending_incoming"), left, listTop - 10, COLOR_MUTED, true);
             renderPendingList(context, mouseX, mouseY, left, right, listTop, listBottom);
         }
 
         int addBtnY = bottom - 18;
-        drawButton(context, mouseX, mouseY, left, addBtnY, 90, BUTTON_HEIGHT, "Add Friend");
-        drawButton(context, mouseX, mouseY, left + 96, addBtnY, 70, BUTTON_HEIGHT, "Refresh");
+        drawButton(context, mouseX, mouseY, left, addBtnY, 90, BUTTON_HEIGHT, Component.translatable("zyconnect.ui.add_friend"));
+        drawButton(context, mouseX, mouseY, left + 96, addBtnY, 70, BUTTON_HEIGHT, Component.translatable("zyconnect.ui.refresh"));
     }
 
     private void renderPendingList(GuiGraphics context, int mouseX, int mouseY, int left, int right, int rowY, int listBottom) {
         List<String> pending = pending();
         if (pending.isEmpty()) {
-            context.drawString(this.font, "Tidak ada permintaan", left, rowY + 4, COLOR_MUTED, true);
+            context.drawString(this.font, Component.translatable("zyconnect.ui.no_pending"), left, rowY + 4, COLOR_MUTED, true);
             return;
         }
         for (int i = 0; i < pending.size(); i++) {
@@ -278,14 +286,14 @@ public class ZyconnectScreen extends Screen {
             int acceptW = 46;
             int declineX = right - declineW - 2;
             int acceptX = declineX - acceptW - 4;
-            drawSmallButton(context, mouseX, mouseY, acceptX, y + 2, acceptW, 16, "Accept");
-            drawSmallButton(context, mouseX, mouseY, declineX, y + 2, declineW, 16, "Decline");
+            drawSmallButton(context, mouseX, mouseY, acceptX, y + 2, acceptW, 16, Component.translatable("zyconnect.ui.accept"));
+            drawSmallButton(context, mouseX, mouseY, declineX, y + 2, declineW, 16, Component.translatable("zyconnect.ui.decline"));
         }
     }
 
     private void renderChatColumn(GuiGraphics context, int mouseX, int mouseY, int left, int right, int top, int bottom) {
         FriendEntry selected = getSelectedFriend();
-        String title = selected == null ? "Chat" : "Chat - " + selected.getName();
+        Component title = selected == null ? Component.translatable("zyconnect.ui.chat") : Component.translatable("zyconnect.ui.chat.with", selected.getName());
         context.drawString(this.font, title, left, top, COLOR_MUTED, true);
 
         int chatTop = top + 12;
@@ -299,11 +307,11 @@ public class ZyconnectScreen extends Screen {
         context.fill(right - 1, chatTop, right, chatBottom, 0xFF2A3440);
 
         if (selected == null) {
-            context.drawString(this.font, "Pilih teman untuk mulai chat.", left + 8, chatTop + 10, COLOR_MUTED, true);
+            context.drawString(this.font, Component.translatable("zyconnect.ui.chat.select_friend"), left + 8, chatTop + 10, COLOR_MUTED, true);
         } else {
             List<ZyconnectSocketClient.ChatMessage> messages = chatMessages();
             if (messages.isEmpty()) {
-                context.drawString(this.font, "Belum ada pesan.", left + 8, chatTop + 10, COLOR_MUTED, true);
+                context.drawString(this.font, Component.translatable("zyconnect.ui.chat.no_messages"), left + 8, chatTop + 10, COLOR_MUTED, true);
             } else {
                 int msgY = chatTop + 8;
                 int maxY = chatBottom - 12;
@@ -325,13 +333,13 @@ public class ZyconnectScreen extends Screen {
         int sendW = 50;
         int inputW = (right - left) - sendW - 6;
         drawInputBox(context, left, inputY, inputW, 18, chatInput, focus == Focus.CHAT);
-        drawButton(context, mouseX, mouseY, left + inputW + 6, inputY, sendW, 18, "Send");
+        drawButton(context, mouseX, mouseY, left + inputW + 6, inputY, sendW, 18, Component.translatable("zyconnect.ui.send"));
     }
 
     private void renderFriendList(GuiGraphics context, int mouseX, int mouseY, int left, int right, int rowY, int listBottom) {
         List<FriendEntry> friends = friends();
         if (friends.isEmpty()) {
-            context.drawString(this.font, "Belum ada teman", left + PADDING, rowY + 4, COLOR_MUTED, true);
+            context.drawString(this.font, Component.translatable("zyconnect.ui.no_friends"), left + PADDING, rowY + 4, COLOR_MUTED, true);
             return;
         }
         for (int i = 0; i < friends.size(); i++) {
@@ -352,7 +360,7 @@ public class ZyconnectScreen extends Screen {
             context.fill(left + PADDING + 6, y + 6, left + PADDING + 10, y + 10, dotColor);
             context.drawString(this.font, friend.getName(), left + PADDING + 16, y + 5, COLOR_TEXT, true);
 
-            String state = friend.isOnline() ? "Online" : "Offline";
+            Component state = friend.isOnline() ? Component.translatable("zyconnect.ui.online") : Component.translatable("zyconnect.ui.offline");
             int stateWidth = this.font.width(state);
             context.drawString(this.font, state, right - PADDING - stateWidth - 4, y + 5, friend.isOnline() ? COLOR_ONLINE : COLOR_OFFLINE, true);
         }
@@ -377,8 +385,8 @@ public class ZyconnectScreen extends Screen {
         context.fill(x, y, x + 1, y2, COLOR_PANEL_BORDER);
         context.fill(x2 - 1, y, x2, y2, COLOR_PANEL_BORDER);
 
-        context.drawString(this.font, "Tambah Teman", x + PADDING, y + 10, COLOR_ACCENT, true);
-        context.drawString(this.font, "Masukkan username:", x + PADDING, y + 30, COLOR_MUTED, true);
+        context.drawString(this.font, Component.translatable("zyconnect.ui.add_friend.title"), x + PADDING, y + 10, COLOR_ACCENT, true);
+        context.drawString(this.font, Component.translatable("zyconnect.ui.add_friend.prompt"), x + PADDING, y + 30, COLOR_MUTED, true);
 
         int inputX = x + PADDING;
         int inputY = y + 44;
@@ -388,8 +396,53 @@ public class ZyconnectScreen extends Screen {
         int btnY = y + 78;
         int sendW = 96;
         int cancelW = 70;
-        drawButton(context, mouseX, mouseY, x + PADDING, btnY, sendW, BUTTON_HEIGHT, "Send Request");
-        drawButton(context, mouseX, mouseY, x + PADDING + sendW + 8, btnY, cancelW, BUTTON_HEIGHT, "Cancel");
+        drawButton(context, mouseX, mouseY, x + PADDING, btnY, sendW, BUTTON_HEIGHT, Component.translatable("zyconnect.ui.send_request"));
+        drawButton(context, mouseX, mouseY, x + PADDING + sendW + 8, btnY, cancelW, BUTTON_HEIGHT, Component.translatable("zyconnect.ui.cancel"));
+    }
+
+    private void renderHostWorldModal(GuiGraphics context, int mouseX, int mouseY) {
+        if (!hostingModal) {
+            return;
+        }
+        context.fill(0, 0, this.width, this.height, 0xB0000000);
+
+        int modalW = 300;
+        int modalH = 190;
+        int x = (this.width - modalW) / 2;
+        int y = (this.height - modalH) / 2;
+        int x2 = x + modalW;
+        int y2 = y + modalH;
+
+        context.fill(x, y, x2, y2, 0xF0141A20);
+        context.fill(x, y, x2, y + 1, COLOR_PANEL_BORDER);
+        context.fill(x, y2 - 1, x2, y2, COLOR_PANEL_BORDER);
+        context.fill(x, y, x + 1, y2, COLOR_PANEL_BORDER);
+        context.fill(x2 - 1, y, x2, y2, COLOR_PANEL_BORDER);
+
+        context.drawString(this.font, Component.translatable("zyconnect.ui.host_world.title"), x + PADDING, y + 10, COLOR_ACCENT, true);
+
+        int rowY = y + 30;
+        int labelX = x + PADDING;
+        int valueX = x + 130;
+
+        context.drawString(this.font, Component.translatable("zyconnect.ui.host_world.game_mode"), labelX, rowY + 5, COLOR_MUTED, true);
+        drawButton(context, mouseX, mouseY, valueX, rowY, 150, 18, Component.translatable(gameModeKey(hostGameModeIndex)));
+
+        rowY += 26;
+        context.drawString(this.font, Component.translatable("zyconnect.ui.host_world.allow_cheats"), labelX, rowY + 5, COLOR_MUTED, true);
+        drawButton(context, mouseX, mouseY, valueX, rowY, 150, 18, hostAllowCheats ? Component.translatable("zyconnect.ui.on") : Component.translatable("zyconnect.ui.off"));
+
+        rowY += 26;
+        context.drawString(this.font, Component.translatable("zyconnect.ui.host_world.online_mode"), labelX, rowY + 5, COLOR_MUTED, true);
+        drawButton(context, mouseX, mouseY, valueX, rowY, 150, 18, hostOnlineMode ? Component.translatable("zyconnect.ui.online_mode.premium") : Component.translatable("zyconnect.ui.online_mode.offline"));
+
+        rowY += 26;
+        context.drawString(this.font, Component.translatable("zyconnect.ui.host_world.port"), labelX, rowY + 5, COLOR_MUTED, true);
+        drawInputBox(context, valueX, rowY, 150, 18, hostPort, focus == Focus.HOST_PORT);
+
+        int btnY = y + modalH - 28;
+        drawButton(context, mouseX, mouseY, x + PADDING, btnY, 110, BUTTON_HEIGHT, Component.translatable("zyconnect.ui.start_hosting"));
+        drawButton(context, mouseX, mouseY, x + PADDING + 118, btnY, 70, BUTTON_HEIGHT, Component.translatable("zyconnect.ui.cancel"));
     }
 
     private void drawInputBox(GuiGraphics context, int x, int y, int w, int h, String value, boolean focused) {
@@ -406,7 +459,7 @@ public class ZyconnectScreen extends Screen {
         context.drawString(this.font, trimToWidth(shown, w - 8), x + 4, y + (h - 8) / 2, COLOR_TEXT, true);
     }
 
-    private void drawButton(GuiGraphics context, int mouseX, int mouseY, int x, int y, int w, int h, String label) {
+    private void drawButton(GuiGraphics context, int mouseX, int mouseY, int x, int y, int w, int h, Component label) {
         boolean hover = isHovering(mouseX, mouseY, x, y, w, h);
         context.fill(x, y, x + w, y + h, hover ? COLOR_BUTTON_HOVER : COLOR_BUTTON_BG);
         context.fill(x, y, x + w, y + 1, COLOR_PANEL_BORDER);
@@ -419,7 +472,7 @@ public class ZyconnectScreen extends Screen {
         context.drawString(this.font, label, tx, ty, hover ? COLOR_ACCENT : COLOR_TEXT, true);
     }
 
-    private void drawSmallButton(GuiGraphics context, int mouseX, int mouseY, int x, int y, int w, int h, String label) {
+    private void drawSmallButton(GuiGraphics context, int mouseX, int mouseY, int x, int y, int w, int h, Component label) {
         boolean hover = isHovering(mouseX, mouseY, x, y, w, h);
         int bg = hover ? COLOR_BUTTON_HOVER : 0xFF1C2730;
         context.fill(x, y, x + w, y + h, bg);
@@ -431,7 +484,7 @@ public class ZyconnectScreen extends Screen {
         context.drawString(this.font, label, x + (w - textW) / 2, y + (h - 8) / 2, hover ? COLOR_ACCENT : COLOR_TEXT, true);
     }
 
-    private void drawTab(GuiGraphics context, int mouseX, int mouseY, int x, int y, int w, int h, String label, boolean active) {
+    private void drawTab(GuiGraphics context, int mouseX, int mouseY, int x, int y, int w, int h, Component label, boolean active) {
         boolean hover = isHovering(mouseX, mouseY, x, y, w, h);
         int bg = active ? 0xFF1E3A3A : (hover ? COLOR_BUTTON_HOVER : COLOR_BUTTON_BG);
         context.fill(x, y, x + w, y + h, bg);
@@ -448,20 +501,20 @@ public class ZyconnectScreen extends Screen {
         context.fill(left, statusTop, right, statusTop + 1, 0xFF2A3440);
         context.fill(left, statusTop, right, bottom, 0xFF12181E);
 
-        String line1 = "Status: " + currentStatusLine();
+        Component line1 = Component.translatable("zyconnect.ui.status", currentStatusLine());
         int line1Color = statusError ? COLOR_ERROR : COLOR_TEXT;
         context.drawString(this.font, trimToWidth(line1, (right - left) - PADDING * 2), left + PADDING, statusTop + 6, line1Color, true);
 
         ZyconnectSocketClient.InviteNotification invite = ZyconnectSocketClient.getLastInvite();
         if (invite != null) {
-            String inviteText = "Invite: " + invite.fromUsername + " -> " + invite.serverAddress;
+            Component inviteText = Component.translatable("zyconnect.ui.invite_line", invite.fromUsername, invite.serverAddress);
             int btnW = 54;
             int btnX = right - PADDING - btnW;
             int btnY = statusTop + 20;
-            drawSmallButton(context, mouseX, mouseY, btnX, btnY, btnW, 14, "Join");
+            drawSmallButton(context, mouseX, mouseY, btnX, btnY, btnW, 14, Component.translatable("zyconnect.ui.join"));
             context.drawString(this.font, trimToWidth(inviteText, (right - left) - PADDING * 3 - btnW), left + PADDING, statusTop + 24, 0xFF7DD3FC, true);
         } else {
-            String hint = "Server: " + ZyconnectSocketClient.getStatusMessage();
+            Component hint = Component.translatable("zyconnect.ui.server_status", ZyconnectSocketClient.getStatusMessage());
             context.drawString(this.font, trimToWidth(hint, (right - left) - PADDING * 2), left + PADDING, statusTop + 24, COLOR_MUTED, true);
         }
     }
@@ -495,6 +548,10 @@ public class ZyconnectScreen extends Screen {
             out.append(text.charAt(i));
         }
         return out + ellipsis;
+    }
+
+    private Component trimToWidth(Component text, int maxWidth) {
+        return Component.literal(trimToWidth(text.getString(), maxWidth));
     }
 
     //? if >=1.21.9 {
@@ -549,6 +606,9 @@ public class ZyconnectScreen extends Screen {
         if (addingFriend) {
             return handleAddFriendModalClick(mx, my);
         }
+        if (hostingModal) {
+            return handleHostModalClick(mx, my);
+        }
 
         int listTop = HEADER_HEIGHT + PADDING;
         int rowY = listTop + 12;
@@ -573,7 +633,11 @@ public class ZyconnectScreen extends Screen {
             return true;
         }
         if (isHovering(mx, my, left + PADDING + halfW + 6, buttonsY2, halfW, BUTTON_HEIGHT)) {
-            handleInvite();
+            if (shouldShowHostButton()) {
+                openHostModal();
+            } else {
+                handleInvite();
+            }
             return true;
         }
 
@@ -611,17 +675,20 @@ public class ZyconnectScreen extends Screen {
         int tabW = (leftColRight - leftColLeft - 6) / 2;
         if (isHovering(mx, my, leftColLeft, contentTop, tabW, BUTTON_HEIGHT)) {
             activeTab = Tab.FRIENDS;
-            setStatus("Tab: Friends", false);
+            setStatus(Component.translatable("zyconnect.status.tab.friends").getString(), false);
             return true;
         }
         if (isHovering(mx, my, leftColLeft + tabW + 6, contentTop, tabW, BUTTON_HEIGHT)) {
             activeTab = Tab.PENDING;
-            setStatus("Tab: Pending", false);
+            setStatus(Component.translatable("zyconnect.status.tab.pending").getString(), false);
             return true;
         }
 
         if (addingFriend) {
             return handleAddFriendModalClick(mx, my);
+        }
+        if (hostingModal) {
+            return handleHostModalClick(mx, my);
         }
 
         int listTop = contentTop + BUTTON_HEIGHT + 10;
@@ -653,7 +720,7 @@ public class ZyconnectScreen extends Screen {
         int inputW = (rightColRight - rightColLeft) - sendW - 6;
         if (isHovering(mx, my, rightColLeft, inputY, inputW, 18)) {
             focus = Focus.CHAT;
-            setStatus("Mengetik pesan...", false);
+            setStatus(Component.translatable("zyconnect.status.typing").getString(), false);
             return true;
         }
         if (isHovering(mx, my, rightColLeft + inputW + 6, inputY, sendW, 18)) {
@@ -677,7 +744,7 @@ public class ZyconnectScreen extends Screen {
             if (isHovering(mx, my, left + PADDING, y, (right - left) - PADDING * 2, ROW_HEIGHT - 2)) {
                 selectedIndex = i;
                 selectedFriendName = friends.get(i).getName();
-                setStatus("Selected: " + selectedFriendName, false);
+                setStatus(Component.translatable("zyconnect.status.selected", selectedFriendName).getString(), false);
                 return true;
             }
         }
@@ -698,16 +765,111 @@ public class ZyconnectScreen extends Screen {
             String name = pending.get(i);
             if (isHovering(mx, my, acceptX, y + 2, acceptW, 16)) {
                 ZyconnectSocketClient.sendRespondFriend(name, true);
-                setStatus("Menerima permintaan: " + name, false);
+                setStatus(Component.translatable("zyconnect.status.pending_accept", name).getString(), false);
                 return true;
             }
             if (isHovering(mx, my, declineX, y + 2, declineW, 16)) {
                 ZyconnectSocketClient.sendRespondFriend(name, false);
-                setStatus("Menolak permintaan: " + name, false);
+                setStatus(Component.translatable("zyconnect.status.pending_decline", name).getString(), false);
                 return true;
             }
         }
         return false;
+    }
+
+    private boolean handleHostModalClick(int mx, int my) {
+        if (!hostingModal) {
+            return false;
+        }
+        int modalW = 300;
+        int modalH = 190;
+        int x = (this.width - modalW) / 2;
+        int y = (this.height - modalH) / 2;
+
+        int rowY = y + 30;
+        int valueX = x + 130;
+
+        if (isHovering(mx, my, valueX, rowY, 150, 18)) {
+            hostGameModeIndex = (hostGameModeIndex + 1) % 4;
+            setStatus(Component.translatable("zyconnect.status.host_gamemode", Component.translatable(gameModeKey(hostGameModeIndex))).getString(), false);
+            return true;
+        }
+        rowY += 26;
+        if (isHovering(mx, my, valueX, rowY, 150, 18)) {
+            hostAllowCheats = !hostAllowCheats;
+            setStatus(Component.translatable("zyconnect.status.host_cheats", hostAllowCheats ? Component.translatable("zyconnect.ui.on") : Component.translatable("zyconnect.ui.off")).getString(), false);
+            return true;
+        }
+        rowY += 26;
+        if (isHovering(mx, my, valueX, rowY, 150, 18)) {
+            hostOnlineMode = !hostOnlineMode;
+            setStatus(Component.translatable("zyconnect.status.host_online_mode", hostOnlineMode ? Component.translatable("zyconnect.ui.online_mode.premium") : Component.translatable("zyconnect.ui.online_mode.offline")).getString(), false);
+            return true;
+        }
+        rowY += 26;
+        if (isHovering(mx, my, valueX, rowY, 150, 18)) {
+            focus = Focus.HOST_PORT;
+            return true;
+        }
+
+        int btnY = y + modalH - 28;
+        if (isHovering(mx, my, x + PADDING, btnY, 110, BUTTON_HEIGHT)) {
+            startHosting();
+            return true;
+        }
+        if (isHovering(mx, my, x + PADDING + 118, btnY, 70, BUTTON_HEIGHT)) {
+            hostingModal = false;
+            focus = Focus.NONE;
+            setStatus(Component.translatable("zyconnect.status.host_cancelled").getString(), false);
+            return true;
+        }
+
+        if (mx < x || mx > x + modalW || my < y || my > y + modalH) {
+            hostingModal = false;
+            focus = Focus.NONE;
+            setStatus(Component.translatable("zyconnect.status.host_cancelled").getString(), false);
+            return true;
+        }
+
+        return true;
+    }
+
+    private void startHosting() {
+        if (this.minecraft == null || this.minecraft.getSingleplayerServer() == null) {
+            setStatus(Component.translatable("zyconnect.status.host_no_world").getString(), true);
+            return;
+        }
+        if (this.minecraft.getSingleplayerServer().isPublished()) {
+            hostingModal = false;
+            setStatus(Component.translatable("zyconnect.status.host_already").getString(), false);
+            return;
+        }
+
+        int port;
+        try {
+            port = Integer.parseInt(hostPort.trim());
+        } catch (NumberFormatException e) {
+            setStatus(Component.translatable("zyconnect.status.host_port_invalid").getString(), true);
+            return;
+        }
+        if (port < 1024 || port > 65535) {
+            setStatus(Component.translatable("zyconnect.status.host_port_range").getString(), true);
+            return;
+        }
+
+        try {
+            this.minecraft.getSingleplayerServer().setUsesAuthentication(hostOnlineMode);
+            boolean ok = this.minecraft.getSingleplayerServer().publishServer(indexToGameMode(hostGameModeIndex), hostAllowCheats, port);
+            if (ok) {
+                hostingModal = false;
+                focus = Focus.NONE;
+                setStatus(Component.translatable("zyconnect.status.host_success", port).getString(), false);
+            } else {
+                setStatus(Component.translatable("zyconnect.status.host_failed_port", port).getString(), true);
+            }
+        } catch (Exception e) {
+            setStatus(Component.translatable("zyconnect.status.host_failed", String.valueOf(e.getMessage())).getString(), true);
+        }
     }
 
     private boolean handleAddFriendModalClick(int mx, int my) {
@@ -738,7 +900,7 @@ public class ZyconnectScreen extends Screen {
             addingFriend = false;
             addFriendInput = "";
             focus = Focus.NONE;
-            setStatus("Add friend cancelled", false);
+            setStatus(Component.translatable("zyconnect.status.add_friend_cancelled").getString(), false);
             return true;
         }
 
@@ -747,7 +909,7 @@ public class ZyconnectScreen extends Screen {
             addingFriend = false;
             addFriendInput = "";
             focus = Focus.NONE;
-            setStatus("Add friend cancelled", false);
+            setStatus(Component.translatable("zyconnect.status.add_friend_cancelled").getString(), false);
             return true;
         }
         return true;
@@ -772,49 +934,125 @@ public class ZyconnectScreen extends Screen {
     private void toggleAddFriend() {
         addingFriend = !addingFriend;
         if (addingFriend) {
+            hostingModal = false;
             addFriendInput = "";
             focus = Focus.ADD_FRIEND;
-            setStatus("Masukkan nama teman, lalu Confirm", false);
+            setStatus(Component.translatable("zyconnect.status.add_friend_prompt").getString(), false);
         } else {
             addFriendInput = "";
             if (focus == Focus.ADD_FRIEND) {
                 focus = Focus.NONE;
             }
-            setStatus("Add friend cancelled", false);
+            setStatus(Component.translatable("zyconnect.status.add_friend_cancelled").getString(), false);
         }
+    }
+
+    private void openHostModal() {
+        if (!shouldShowHostButton()) {
+            setStatus(Component.translatable("zyconnect.status.host_only_singleplayer").getString(), true);
+            return;
+        }
+        addingFriend = false;
+        addFriendInput = "";
+        hostingModal = true;
+        focus = Focus.NONE;
+        hostAllowCheats = false;
+        hostOnlineMode = false;
+        if (hostPort == null || hostPort.isBlank()) {
+            hostPort = "25565";
+        }
+        if (this.minecraft != null && this.minecraft.getSingleplayerServer() != null) {
+            hostGameModeIndex = gameModeToIndex(this.minecraft.getSingleplayerServer().getDefaultGameType());
+        } else {
+            hostGameModeIndex = 0;
+        }
+        setStatus(Component.translatable("zyconnect.status.host_prompt").getString(), false);
+    }
+
+    private int gameModeToIndex(net.minecraft.world.level.GameType type) {
+        if (type == null) return 0;
+        if (type == net.minecraft.world.level.GameType.CREATIVE) return 1;
+        if (type == net.minecraft.world.level.GameType.ADVENTURE) return 2;
+        if (type == net.minecraft.world.level.GameType.SPECTATOR) return 3;
+        return 0;
+    }
+
+    private net.minecraft.world.level.GameType indexToGameMode(int index) {
+        return switch (index) {
+            case 1 -> net.minecraft.world.level.GameType.CREATIVE;
+            case 2 -> net.minecraft.world.level.GameType.ADVENTURE;
+            case 3 -> net.minecraft.world.level.GameType.SPECTATOR;
+            default -> net.minecraft.world.level.GameType.SURVIVAL;
+        };
+    }
+
+    private String gameModeLabel(int index) {
+        return switch (index) {
+            case 1 -> "Creative";
+            case 2 -> "Adventure";
+            case 3 -> "Spectator";
+            default -> "Survival";
+        };
+    }
+
+    private String gameModeKey(int index) {
+        return switch (index) {
+            case 1 -> "zyconnect.ui.gamemode.creative";
+            case 2 -> "zyconnect.ui.gamemode.adventure";
+            case 3 -> "zyconnect.ui.gamemode.spectator";
+            default -> "zyconnect.ui.gamemode.survival";
+        };
     }
 
     private void refreshData() {
         ZyconnectSocketClient.requestRefresh();
-        setStatus("Refresh diminta...", false);
+        setStatus(Component.translatable("zyconnect.status.refresh_requested").getString(), false);
     }
 
     private void handleJoin() {
         FriendEntry friend = getSelectedFriend();
         if (friend == null) {
-            setStatus("Pilih teman terlebih dahulu", true);
+            setStatus(Component.translatable("zyconnect.status.select_friend_first").getString(), true);
             return;
         }
         if (!friend.isOnline()) {
-            setStatus("Teman sedang offline", true);
+            setStatus(Component.translatable("zyconnect.status.friend_offline").getString(), true);
             return;
         }
-        setStatus("Connecting to " + friend.getName() + "...", false);
+        setStatus(Component.translatable("zyconnect.status.connecting", friend.getName()).getString(), false);
     }
 
     private void handleInvite() {
         FriendEntry friend = getSelectedFriend();
         if (friend == null) {
-            setStatus("Pilih teman terlebih dahulu", true);
+            setStatus(Component.translatable("zyconnect.status.select_friend_first").getString(), true);
             return;
         }
         if (!friend.isOnline()) {
-            setStatus("Teman sedang offline", true);
+            setStatus(Component.translatable("zyconnect.status.friend_offline").getString(), true);
             return;
         }
         String address = getCurrentServerAddress();
         ZyconnectSocketClient.sendInvite(friend.getName(), address);
-        setStatus("Mengirim invite ke " + friend.getName() + "...", false);
+        setStatus(Component.translatable("zyconnect.status.invite_sending", friend.getName()).getString(), false);
+    }
+
+    private boolean isSingleplayerHost() {
+        return this.minecraft != null && this.minecraft.getSingleplayerServer() != null;
+    }
+
+    private boolean isLanPublished() {
+        return isSingleplayerHost() && this.minecraft.getSingleplayerServer().isPublished();
+    }
+
+    private boolean shouldShowHostButton() {
+        if (this.minecraft == null) {
+            return false;
+        }
+        if (this.minecraft.getCurrentServer() != null) {
+            return false;
+        }
+        return isSingleplayerHost() && !isLanPublished();
     }
 
     private String getCurrentServerAddress() {
@@ -833,40 +1071,40 @@ public class ZyconnectScreen extends Screen {
     private void confirmAddFriend() {
         String name = addFriendInput.trim();
         if (name.isEmpty()) {
-            setStatus("Nama teman tidak boleh kosong", true);
+            setStatus(Component.translatable("zyconnect.status.name_empty").getString(), true);
             return;
         }
         ZyconnectSocketClient.sendAddFriend(name);
         addFriendInput = "";
         addingFriend = false;
         focus = Focus.NONE;
-        setStatus("Mengirim permintaan pertemanan ke " + name + "...", false);
+        setStatus(Component.translatable("zyconnect.status.friend_request_sending", name).getString(), false);
     }
 
     private void sendChatMessage() {
         FriendEntry friend = getSelectedFriend();
         if (friend == null) {
-            setStatus("Pilih teman untuk chat", true);
+            setStatus(Component.translatable("zyconnect.status.select_friend_chat").getString(), true);
             return;
         }
         String msg = chatInput.trim();
         if (msg.isEmpty()) {
-            setStatus("Pesan tidak boleh kosong", true);
+            setStatus(Component.translatable("zyconnect.status.message_empty").getString(), true);
             return;
         }
         ZyconnectSocketClient.sendChat(friend.getName(), msg);
         chatInput = "";
         focus = Focus.CHAT;
-        setStatus("Mengirim pesan...", false);
+        setStatus(Component.translatable("zyconnect.status.message_sending").getString(), false);
     }
 
     private void joinServerAddress(String address) {
         if (this.minecraft == null || address == null || address.isBlank()) {
-            setStatus("Alamat server tidak valid", true);
+            setStatus(Component.translatable("zyconnect.status.server_address_invalid").getString(), true);
             return;
         }
         if ("Singleplayer/LAN".equalsIgnoreCase(address) || "Unknown".equalsIgnoreCase(address)) {
-            setStatus("Invite ini bukan alamat server multiplayer langsung.", true);
+            setStatus(Component.translatable("zyconnect.status.invite_not_direct").getString(), true);
             return;
         }
         try {
@@ -880,7 +1118,7 @@ public class ZyconnectScreen extends Screen {
             ConnectScreen.startConnecting(this, this.minecraft, serverAddress, serverData, false);*/
             //?}
         } catch (Exception e) {
-            setStatus("Gagal join server: " + e.getMessage(), true);
+            setStatus(Component.translatable("zyconnect.status.join_failed", String.valueOf(e.getMessage())).getString(), true);
         }
     }
 
@@ -924,7 +1162,7 @@ public class ZyconnectScreen extends Screen {
                 addingFriend = false;
                 addFriendInput = "";
                 focus = Focus.NONE;
-                setStatus("Add friend cancelled", false);
+                setStatus(Component.translatable("zyconnect.status.add_friend_cancelled").getString(), false);
                 return true;
             }
             if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
@@ -933,6 +1171,24 @@ public class ZyconnectScreen extends Screen {
             }
             if (keyCode == GLFW.GLFW_KEY_BACKSPACE && !addFriendInput.isEmpty()) {
                 addFriendInput = addFriendInput.substring(0, addFriendInput.length() - 1);
+                return true;
+            }
+            return false;
+        }
+
+        if (focus == Focus.HOST_PORT && hostingModal) {
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+                hostingModal = false;
+                focus = Focus.NONE;
+                setStatus(Component.translatable("zyconnect.status.host_cancelled").getString(), false);
+                return true;
+            }
+            if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
+                startHosting();
+                return true;
+            }
+            if (keyCode == GLFW.GLFW_KEY_BACKSPACE && !hostPort.isEmpty()) {
+                hostPort = hostPort.substring(0, hostPort.length() - 1);
                 return true;
             }
             return false;
@@ -983,6 +1239,13 @@ public class ZyconnectScreen extends Screen {
         if (focus == Focus.ADD_FRIEND && addingFriend) {
             if (addFriendInput.length() < 24 && isAllowedNameChar(chr)) {
                 addFriendInput += chr;
+                return true;
+            }
+            return true;
+        }
+        if (focus == Focus.HOST_PORT && hostingModal) {
+            if (hostPort.length() < 5 && chr >= '0' && chr <= '9') {
+                hostPort += chr;
                 return true;
             }
             return true;

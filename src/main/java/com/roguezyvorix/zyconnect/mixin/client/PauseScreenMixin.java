@@ -27,7 +27,7 @@ public abstract class PauseScreenMixin extends Screen {
             }
         }
         y = y + 24;
-        this.addRenderableWidget(Button.builder(Component.literal("Zyconnect"), button -> {
+        this.addRenderableWidget(Button.builder(Component.translatable("zyconnect.ui.title"), button -> {
             if (this.minecraft != null) {
                 this.minecraft.setScreen(new ZyconnectScreen(this));
             }

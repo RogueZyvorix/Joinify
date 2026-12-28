@@ -48,15 +48,24 @@ public final class ZyconnectToastManager {
     }
 
     public static void showFriendRequest(String username) {
-        show(Type.FRIEND_REQUEST, username + " mengirim permintaan pertemanan", "Buka Zyconnect untuk menerima/menolak", null);
+        show(Type.FRIEND_REQUEST,
+                net.minecraft.network.chat.Component.translatable("zyconnect.toast.friend_request.title", username).getString(),
+                net.minecraft.network.chat.Component.translatable("zyconnect.toast.friend_request.body").getString(),
+                null);
     }
 
     public static void showChat(String username, String message) {
-        show(Type.CHAT, "Pesan dari " + username, message, null);
+        show(Type.CHAT,
+                net.minecraft.network.chat.Component.translatable("zyconnect.toast.chat.title", username).getString(),
+                message,
+                null);
     }
 
     public static void showInvite(String username, String serverAddress) {
-        show(Type.INVITE, username + " mengundang ke game", serverAddress + "  [Klik untuk Join]", serverAddress);
+        show(Type.INVITE,
+                net.minecraft.network.chat.Component.translatable("zyconnect.toast.invite.title", username).getString(),
+                net.minecraft.network.chat.Component.translatable("zyconnect.toast.invite.body", serverAddress).getString(),
+                serverAddress);
     }
 
     public static Toast getCurrentToast() {

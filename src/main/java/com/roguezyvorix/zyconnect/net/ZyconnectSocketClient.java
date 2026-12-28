@@ -322,7 +322,7 @@ public final class ZyconnectSocketClient {
 
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null) {
-            mc.player.displayClientMessage(Component.literal("[Zyconnect] " + from + " mengundangmu ke " + serverAddress + " (klik toast / tekan Y)"), false);
+            mc.player.displayClientMessage(Component.translatable("zyconnect.toast.invite.chat", from, serverAddress), false);
         }
     }
 

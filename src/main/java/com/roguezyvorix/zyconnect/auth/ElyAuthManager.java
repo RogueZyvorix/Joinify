@@ -104,9 +104,9 @@ public final class ElyAuthManager {
 
     public static String getStatusLabel() {
         return switch (status) {
-            case CHECKING -> "Checking...";
-            case AUTHENTICATED -> "Ely.by Verified";
-            case OFFLINE_UNVERIFIED -> "Unverified";
+            case CHECKING -> net.minecraft.network.chat.Component.translatable("zyconnect.auth.checking").getString();
+            case AUTHENTICATED -> net.minecraft.network.chat.Component.translatable("zyconnect.auth.verified").getString();
+            case OFFLINE_UNVERIFIED -> net.minecraft.network.chat.Component.translatable("zyconnect.auth.unverified").getString();
         };
     }
 
