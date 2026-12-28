@@ -2,7 +2,6 @@
   "key.zyconnect.open": "Buka Zyconnect",
   "category.zyconnect": "Zyconnect",
   "key.category.zyconnect.main": "Zyconnect",
-
   "zyconnect.ui.title": "Zyconnect",
   "zyconnect.ui.add_friend": "Tambah Teman",
   "zyconnect.ui.refresh": "Muat Ulang",
@@ -26,7 +25,7 @@
   "zyconnect.ui.account": "Akun: %s (%s)",
   "zyconnect.ui.status": "Status: %s",
   "zyconnect.ui.server_status": "Server: %s",
-  "zyconnect.ui.invite_line": "Undangan: %s -> %s",
+  "zyconnect.ui.invite_from": "Undangan dari %s",
   "zyconnect.ui.chat": "Chat",
   "zyconnect.ui.chat.with": "Chat - %s",
   "zyconnect.ui.chat.select_friend": "Pilih teman untuk mulai chat.",
@@ -46,7 +45,6 @@
   "zyconnect.ui.gamemode.creative": "Creative",
   "zyconnect.ui.gamemode.adventure": "Adventure",
   "zyconnect.ui.gamemode.spectator": "Spectator",
-
   "zyconnect.status.tab.friends": "Tab: Teman",
   "zyconnect.status.tab.pending": "Tab: Tertunda",
   "zyconnect.status.typing": "Mengetik pesan...",
@@ -82,15 +80,27 @@
   "zyconnect.status.join_failed": "Gagal join server: %s",
   "zyconnect.status.connecting": "Menghubungkan ke %s...",
   "zyconnect.status.selected": "Dipilih: %s",
-
   "zyconnect.auth.checking": "Mengecek...",
   "zyconnect.auth.verified": "Terverifikasi Ely.by",
   "zyconnect.auth.unverified": "Belum Terverifikasi",
-
   "zyconnect.toast.friend_request.title": "%s mengirim permintaan pertemanan",
   "zyconnect.toast.friend_request.body": "Buka Zyconnect untuk menerima/menolak",
   "zyconnect.toast.chat.title": "Pesan dari %s",
-  "zyconnect.toast.invite.title": "%s mengundangmu ke game",
-  "zyconnect.toast.invite.body": "%s  [Klik untuk Gabung]",
-  "zyconnect.toast.invite.chat": "[Zyconnect] %s mengundangmu ke %s (klik toast / tekan Y)"
+  "zyconnect.toast.invite.title": "Undangan dari %s",
+  "zyconnect.toast.invite.body": "[Klik untuk Gabung]",
+  "zyconnect.toast.invite.chat": "[Zyconnect] Undangan dari %s (klik toast / tekan Y)",
+  "zyconnect.status.disconnected": "Belum terhubung ke server Zyconnect.",
+  "zyconnect.status.waiting_ely_auth": "Menunggu autentikasi Ely.by...",
+  "zyconnect.status.connecting_server": "Menghubungkan ke server Zyconnect...",
+  "zyconnect.status.connect_failed": "Gagal konek ke server: %s",
+  "zyconnect.status.connected_authenticating": "Terhubung, autentikasi server...",
+  "zyconnect.status.waiting_server_auth": "Menunggu autentikasi server...",
+  "zyconnect.status.connected_as": "Terhubung sebagai %s",
+  "zyconnect.status.sync_success": "Sinkronisasi berhasil.",
+  "zyconnect.status.friend_request_from": "Permintaan teman dari %s",
+  "zyconnect.status.host_relay_ready": "Relay host siap.",
+  "zyconnect.status.chat_from": "Chat baru dari %s",
+  "zyconnect.status.disconnected_ws": "Koneksi server terputus.",
+  "zyconnect.status.ws_error": "Koneksi server error: %s",
+  "zyconnect.status.error_prefix": "Error: %s"
 }

@@ -1,6 +1,7 @@
 package com.roguezyvorix.zyconnect.ui.toast;
 
 import com.roguezyvorix.zyconnect.Zyconnect;
+import com.roguezyvorix.zyconnect.net.ZyconnectSocketClient;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.ConnectScreen;
@@ -63,9 +64,16 @@ public final class ZyconnectToastManager {
 
     public static void showInvite(String username, String serverAddress) {
         show(Type.INVITE,
-                net.minecraft.network.chat.Component.translatable("zyconnect.toast.invite.title", username).getString(),
-                net.minecraft.network.chat.Component.translatable("zyconnect.toast.invite.body", serverAddress).getString(),
+                net.minecraft.network.chat.Component.translatable("zyconnect.ui.invite_from", username).getString(),
+                net.minecraft.network.chat.Component.translatable("zyconnect.toast.invite.body").getString(),
                 serverAddress);
+    }
+
+    public static void clearInviteToast() {
+        Toast toast = currentToast;
+        if (toast != null && toast.type == Type.INVITE) {
+            currentToast = null;
+        }
     }
 
     public static Toast getCurrentToast() {
@@ -149,6 +157,7 @@ public final class ZyconnectToastManager {
     }
 
     private static boolean joinInviteAddress(String address) {
+        ZyconnectSocketClient.clearLastInvite();
         Minecraft mc = Minecraft.getInstance();
         if (mc == null) {
             return false;
@@ -173,6 +182,7 @@ public final class ZyconnectToastManager {
             return true;
         } catch (Exception e) {
             Zyconnect.LOGGER.warn("Failed to join invite address: {}", e.toString());
+            clear();
             return false;
         }
     }

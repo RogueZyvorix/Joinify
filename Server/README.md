@@ -81,7 +81,7 @@ Saat start, log akan menampilkan mode storage:
 5. Buka/forward port berikut di panel plugged.host agar bisa diakses publik:
    - `PORT` utama (default `25590`) untuk WebSocket.
    - Setiap port di `RELAY_PORTS` (`25102`, `25103`, `25104`, dst.) untuk TCP relay.
-6. Arahkan `serverUrl` di `config/zyconnect.json` pada client mod ke `ws://<PUBLIC_HOST>:<PORT>` (atau `wss://...` jika memakai reverse proxy/SSL).
+6. Server URL pada client mod di-hardcode di `ZyconnectConfig.java` ke `ws://sg1.plugged.host:20077` (tanpa membaca/membuat file `config/zyconnect.json`). Jika memakai host/port lain, ubah konstanta `SERVER_URL` di file tersebut lalu build ulang mod.
 7. Pastikan `PUBLIC_HOST` sama dengan domain/IP publik yang meneruskan port relay, karena alamat invite yang dikirim ke teman berbentuk `<PUBLIC_HOST>:<relayPort>`.
 
 ## Protokol WebSocket (JSON)

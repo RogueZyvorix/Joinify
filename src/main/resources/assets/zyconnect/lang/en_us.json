@@ -2,7 +2,6 @@
   "key.zyconnect.open": "Open Zyconnect",
   "category.zyconnect": "Zyconnect",
   "key.category.zyconnect.main": "Zyconnect",
-
   "zyconnect.ui.title": "Zyconnect",
   "zyconnect.ui.add_friend": "Add Friend",
   "zyconnect.ui.refresh": "Refresh",
@@ -26,7 +25,7 @@
   "zyconnect.ui.account": "Account: %s (%s)",
   "zyconnect.ui.status": "Status: %s",
   "zyconnect.ui.server_status": "Server: %s",
-  "zyconnect.ui.invite_line": "Invite: %s -> %s",
+  "zyconnect.ui.invite_from": "Invite from %s",
   "zyconnect.ui.chat": "Chat",
   "zyconnect.ui.chat.with": "Chat - %s",
   "zyconnect.ui.chat.select_friend": "Select a friend to start chatting.",
@@ -46,7 +45,6 @@
   "zyconnect.ui.gamemode.creative": "Creative",
   "zyconnect.ui.gamemode.adventure": "Adventure",
   "zyconnect.ui.gamemode.spectator": "Spectator",
-
   "zyconnect.status.tab.friends": "Tab: Friends",
   "zyconnect.status.tab.pending": "Tab: Pending",
   "zyconnect.status.typing": "Typing message...",
@@ -82,15 +80,27 @@
   "zyconnect.status.join_failed": "Failed to join server: %s",
   "zyconnect.status.connecting": "Connecting to %s...",
   "zyconnect.status.selected": "Selected: %s",
-
   "zyconnect.auth.checking": "Checking...",
   "zyconnect.auth.verified": "Ely.by Verified",
   "zyconnect.auth.unverified": "Unverified",
-
   "zyconnect.toast.friend_request.title": "%s sent a friend request",
   "zyconnect.toast.friend_request.body": "Open Zyconnect to accept/decline",
   "zyconnect.toast.chat.title": "Message from %s",
-  "zyconnect.toast.invite.title": "%s invited you to a game",
-  "zyconnect.toast.invite.body": "%s  [Click to Join]",
-  "zyconnect.toast.invite.chat": "[Zyconnect] %s invited you to %s (click toast / press Y)"
+  "zyconnect.toast.invite.title": "Invite from %s",
+  "zyconnect.toast.invite.body": "[Click to Join]",
+  "zyconnect.toast.invite.chat": "[Zyconnect] Invite from %s (click toast / press Y)",
+  "zyconnect.status.disconnected": "Not connected to Zyconnect server.",
+  "zyconnect.status.waiting_ely_auth": "Waiting for Ely.by authentication...",
+  "zyconnect.status.connecting_server": "Connecting to Zyconnect server...",
+  "zyconnect.status.connect_failed": "Failed to connect to server: %s",
+  "zyconnect.status.connected_authenticating": "Connected, authenticating to server...",
+  "zyconnect.status.waiting_server_auth": "Waiting for server authentication...",
+  "zyconnect.status.connected_as": "Connected as %s",
+  "zyconnect.status.sync_success": "Synchronization successful.",
+  "zyconnect.status.friend_request_from": "Friend request from %s",
+  "zyconnect.status.host_relay_ready": "Host relay ready.",
+  "zyconnect.status.chat_from": "New chat from %s",
+  "zyconnect.status.disconnected_ws": "Server connection lost.",
+  "zyconnect.status.ws_error": "Server connection error: %s",
+  "zyconnect.status.error_prefix": "Error: %s"
 }

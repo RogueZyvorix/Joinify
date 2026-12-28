@@ -774,7 +774,7 @@ function handleHostAndInvite(ws, session, msg) {
       serverAddress,
       ts: now()
     });
-    send(ws, { type: 'info', message: `Undangan dikirim ke ${toUser.username} (${serverAddress})` });
+    send(ws, { type: 'info', message: `Undangan dikirim ke ${toUser.username}` });
   }
 }
 

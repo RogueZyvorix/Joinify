@@ -59,7 +59,9 @@ public final class ZyconnectSocketClient {
     private static volatile WebSocket webSocket;
     private static volatile boolean connecting = false;
     private static volatile boolean authenticated = false;
-    private static volatile String statusMessage = "Belum terhubung ke server Zyconnect.";
+    private static volatile Component statusMessage = Component.translatable("zyconnect.status.disconnected");
+
+    public static final long INVITE_EXPIRE_MS = 30000L;
 
     private static final Object SEND_LOCK = new Object();
     private static CompletableFuture<WebSocket> sendChain = CompletableFuture.completedFuture(null);
@@ -67,6 +69,7 @@ public final class ZyconnectSocketClient {
     private static final List<String> pending = new CopyOnWriteArrayList<>();
     private static final Map<String, List<ChatMessage>> chats = Collections.synchronizedMap(new HashMap<>());
     private static volatile InviteNotification lastInvite = null;
+    private static volatile long inviteReceivedAt = 0L;
 
     private ZyconnectSocketClient() {
     }
@@ -81,7 +84,7 @@ public final class ZyconnectSocketClient {
 
     public static synchronized void connectIfNeeded() {
         if (ElyAuthManager.getStatus() != ElyAuthManager.Status.AUTHENTICATED) {
-            statusMessage = "Menunggu autentikasi Ely.by...";
+            statusMessage = Component.translatable("zyconnect.status.waiting_ely_auth");
             return;
         }
         WebSocket ws = webSocket;
@@ -95,7 +98,7 @@ public final class ZyconnectSocketClient {
             return;
         }
         connecting = true;
-        statusMessage = "Menghubungkan ke server Zyconnect...";
+        statusMessage = Component.translatable("zyconnect.status.connecting_server");
         try {
             HTTP_CLIENT.newWebSocketBuilder()
                     .connectTimeout(Duration.ofSeconds(5))
@@ -103,20 +106,20 @@ public final class ZyconnectSocketClient {
                     .whenComplete((socket, err) -> {
                         connecting = false;
                         if (err != null) {
-                            statusMessage = "Gagal konek ke server: " + safeMessage(err.getMessage());
+                            statusMessage = Component.translatable("zyconnect.status.connect_failed", safeMessage(err.getMessage()));
                             Zyconnect.LOGGER.warn("Zyconnect WS connect failed: {}", err.toString());
                             webSocket = null;
                             authenticated = false;
                         } else {
                             webSocket = socket;
-                            statusMessage = "Terhubung, autentikasi server...";
+                            statusMessage = Component.translatable("zyconnect.status.connected_authenticating");
                             Zyconnect.LOGGER.info("Zyconnect WS connected");
                             sendAuth();
                         }
                     });
         } catch (Exception e) {
             connecting = false;
-            statusMessage = "Gagal konek ke server: " + safeMessage(e.getMessage());
+            statusMessage = Component.translatable("zyconnect.status.connect_failed", safeMessage(e.getMessage()));
             Zyconnect.LOGGER.warn("Zyconnect WS connect error: {}", e.toString());
         }
     }
@@ -133,7 +136,7 @@ public final class ZyconnectSocketClient {
     public static void requestRefresh() {
         if (!ensureConnected()) return;
         send("{\"type\":\"refresh\"}");
-        statusMessage = "Refresh diminta...";
+        statusMessage = Component.translatable("zyconnect.status.refresh_requested");
     }
 
     public static void sendAddFriend(String targetUsername) {
@@ -199,12 +202,12 @@ public final class ZyconnectSocketClient {
     private static boolean ensureConnected() {
         WebSocket ws = webSocket;
         if (ws == null || ws.isOutputClosed()) {
-            statusMessage = "Belum terhubung ke server Zyconnect.";
+            statusMessage = Component.translatable("zyconnect.status.disconnected");
             connectIfNeeded();
             return false;
         }
         if (!authenticated) {
-            statusMessage = "Menunggu autentikasi server...";
+            statusMessage = Component.translatable("zyconnect.status.waiting_server_auth");
             return false;
         }
         return true;
@@ -252,15 +255,26 @@ public final class ZyconnectSocketClient {
     }
 
     public static String getStatusMessage() {
-        return statusMessage;
+        return statusMessage.getString();
     }
 
     public static InviteNotification getLastInvite() {
-        return lastInvite;
+        InviteNotification invite = lastInvite;
+        if (invite == null) {
+            return null;
+        }
+        long receivedAt = inviteReceivedAt;
+        if (receivedAt <= 0L || System.currentTimeMillis() - receivedAt >= INVITE_EXPIRE_MS) {
+            lastInvite = null;
+            inviteReceivedAt = 0L;
+            return null;
+        }
+        return invite;
     }
 
     public static void clearLastInvite() {
         lastInvite = null;
+        inviteReceivedAt = 0L;
     }
 
     public static boolean isAuthenticated() {
@@ -281,31 +295,31 @@ public final class ZyconnectSocketClient {
         switch (type) {
             case "auth_ok" -> {
                 authenticated = true;
-                statusMessage = "Terhubung sebagai " + getString(obj, "username");
+                statusMessage = Component.translatable("zyconnect.status.connected_as", getString(obj, "username"));
             }
             case "sync" -> {
                 authenticated = true;
                 applySync(obj);
-                statusMessage = "Sinkronisasi berhasil.";
+                statusMessage = Component.translatable("zyconnect.status.sync_success");
             }
             case "chat" -> handleChatMessage(obj);
             case "invite" -> handleInviteMessage(obj);
             case "friend_request" -> {
                 String from = getString(obj, "fromUsername");
-                statusMessage = "Permintaan teman dari " + from;
+                statusMessage = Component.translatable("zyconnect.status.friend_request_from", from);
                 ZyconnectToastManager.showFriendRequest(from);
             }
             case "host_and_invite" -> {
                 String address = getString(obj, "serverAddress");
                 if (!address.isEmpty()) {
-                    statusMessage = "Host relay siap: " + address;
+                    statusMessage = Component.translatable("zyconnect.status.host_relay_ready");
                 }
             }
             case "tunnel_open" -> LanTunnelManager.handleTunnelOpen(getString(obj, "connId"));
             case "tunnel_data" -> LanTunnelManager.handleTunnelData(getString(obj, "connId"), getString(obj, "data"));
             case "tunnel_close" -> LanTunnelManager.handleTunnelClose(getString(obj, "connId"));
-            case "info" -> statusMessage = getString(obj, "message");
-            case "error" -> statusMessage = "Error: " + getString(obj, "message");
+            case "info" -> statusMessage = Component.literal(getString(obj, "message"));
+            case "error" -> statusMessage = Component.translatable("zyconnect.status.error_prefix", getString(obj, "message"));
             case "pong" -> {
             }
             default -> {
@@ -355,7 +369,7 @@ public final class ZyconnectSocketClient {
                 chats.put(key, new ArrayList<>(list.subList(list.size() - 50, list.size())));
             }
         }
-        statusMessage = "Chat baru dari " + from;
+        statusMessage = Component.translatable("zyconnect.status.chat_from", from);
         if (!from.equalsIgnoreCase(me)) {
             ZyconnectToastManager.showChat(from, message);
         }
@@ -366,12 +380,13 @@ public final class ZyconnectSocketClient {
         String serverAddress = getString(obj, "serverAddress");
         long ts = obj.has("ts") ? obj.get("ts").getAsLong() : System.currentTimeMillis();
         lastInvite = new InviteNotification(from, serverAddress, ts);
-        statusMessage = "Invite dari " + from + " ke " + serverAddress;
+        inviteReceivedAt = System.currentTimeMillis();
+        statusMessage = Component.translatable("zyconnect.ui.invite_from", from);
         ZyconnectToastManager.showInvite(from, serverAddress);
 
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null) {
-            mc.player.displayClientMessage(Component.translatable("zyconnect.toast.invite.chat", from, serverAddress), false);
+            mc.player.displayClientMessage(Component.translatable("zyconnect.toast.invite.chat", from), false);
         }
     }
 
@@ -431,7 +446,7 @@ public final class ZyconnectSocketClient {
                 if (ZyconnectSocketClient.webSocket == webSocket) {
                     ZyconnectSocketClient.webSocket = null;
                 }
-                statusMessage = "Koneksi server terputus.";
+                statusMessage = Component.translatable("zyconnect.status.disconnected_ws");
             });
             Zyconnect.LOGGER.warn("Zyconnect WS closed: {} {}", statusCode, reason);
             return CompletableFuture.completedFuture(null);
@@ -444,7 +459,7 @@ public final class ZyconnectSocketClient {
                 if (ZyconnectSocketClient.webSocket == webSocket) {
                     ZyconnectSocketClient.webSocket = null;
                 }
-                statusMessage = "Koneksi server error: " + safeMessage(error.getMessage());
+                statusMessage = Component.translatable("zyconnect.status.ws_error", safeMessage(error.getMessage()));
             });
             Zyconnect.LOGGER.warn("Zyconnect WS error: {}", error.toString());
         }

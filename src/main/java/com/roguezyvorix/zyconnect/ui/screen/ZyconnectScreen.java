@@ -4,6 +4,7 @@ import com.roguezyvorix.zyconnect.auth.ElyAuthManager;
 import com.roguezyvorix.zyconnect.net.LanTunnelManager;
 import com.roguezyvorix.zyconnect.net.ZyconnectSocketClient;
 import com.roguezyvorix.zyconnect.ui.model.FriendEntry;
+import com.roguezyvorix.zyconnect.ui.toast.ZyconnectToastManager;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -72,7 +73,6 @@ public class ZyconnectScreen extends Screen {
         super(Component.translatable("zyconnect.ui.title"));
         this.parent = parent;
         ZyconnectSocketClient.connectIfNeeded();
-        statusText = ZyconnectSocketClient.getStatusMessage();
     }
 
     private List<FriendEntry> friends() {
@@ -508,7 +508,7 @@ public class ZyconnectScreen extends Screen {
 
         ZyconnectSocketClient.InviteNotification invite = ZyconnectSocketClient.getLastInvite();
         if (invite != null) {
-            Component inviteText = Component.translatable("zyconnect.ui.invite_line", invite.fromUsername, invite.serverAddress);
+            Component inviteText = Component.translatable("zyconnect.ui.invite_from", invite.fromUsername);
             int btnW = 54;
             int btnX = right - PADDING - btnW;
             int btnY = statusTop + 20;
@@ -927,7 +927,10 @@ public class ZyconnectScreen extends Screen {
         int btnX = right - PADDING - btnW;
         int btnY = statusTop + 20;
         if (isHovering(mx, my, btnX, btnY, btnW, 14)) {
-            joinServerAddress(invite.serverAddress);
+            String address = invite.serverAddress;
+            ZyconnectSocketClient.clearLastInvite();
+            ZyconnectToastManager.clearInviteToast();
+            joinServerAddress(address);
             return true;
         }
         return false;
@@ -988,15 +991,6 @@ public class ZyconnectScreen extends Screen {
         };
     }
 
-    private String gameModeLabel(int index) {
-        return switch (index) {
-            case 1 -> "Creative";
-            case 2 -> "Adventure";
-            case 3 -> "Spectator";
-            default -> "Survival";
-        };
-    }
-
     private String gameModeKey(int index) {
         return switch (index) {
             case 1 -> "zyconnect.ui.gamemode.creative";
@@ -1007,8 +1001,9 @@ public class ZyconnectScreen extends Screen {
     }
 
     private void refreshData() {
+        this.statusText = "";
+        this.statusError = false;
         ZyconnectSocketClient.requestRefresh();
-        setStatus(Component.translatable("zyconnect.status.refresh_requested").getString(), false);
     }
 
     private void handleJoin() {
