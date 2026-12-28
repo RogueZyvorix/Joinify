@@ -89,7 +89,11 @@ public class ZyconnectClient implements ClientModInitializer {
                 inviteKeyWasDown = false;
                 return;
             }
-            boolean down = GLFW.glfwGetKey(client.getWindow().getWindow(), GLFW.GLFW_KEY_Y) == GLFW.GLFW_PRESS;
+            //? if >=1.21.11 {
+            boolean down = GLFW.glfwGetKey(client.getWindow().handle(), GLFW.GLFW_KEY_Y) == GLFW.GLFW_PRESS;
+            //?} else {
+            /*boolean down = GLFW.glfwGetKey(client.getWindow().getWindow(), GLFW.GLFW_KEY_Y) == GLFW.GLFW_PRESS;*/
+            //?}
             if (down && !inviteKeyWasDown) {
                 ZyconnectToastManager.acceptInviteShortcut();
             }
