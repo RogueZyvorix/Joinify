@@ -1,6 +1,7 @@
 package com.roguezyvorix.zyconnect.ui.toast;
 
 import com.roguezyvorix.zyconnect.Zyconnect;
+import com.roguezyvorix.zyconnect.net.WsTunnelManager;
 import com.roguezyvorix.zyconnect.net.ZyconnectSocketClient;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -21,15 +22,17 @@ public final class ZyconnectToastManager {
         public final Type type;
         public final String line1;
         public final String line2;
-        public final String inviteAddress;
+        public final String inviteTarget;
+        public final boolean inviteTunnel;
         public final long createdAt;
         public final long durationMs;
 
-        public Toast(Type type, String line1, String line2, String inviteAddress, long durationMs) {
+        public Toast(Type type, String line1, String line2, String inviteTarget, boolean inviteTunnel, long durationMs) {
             this.type = type;
             this.line1 = line1;
             this.line2 = line2;
-            this.inviteAddress = inviteAddress;
+            this.inviteTarget = inviteTarget;
+            this.inviteTunnel = inviteTunnel;
             this.createdAt = System.currentTimeMillis();
             this.durationMs = durationMs;
         }
@@ -44,29 +47,33 @@ public final class ZyconnectToastManager {
     private ZyconnectToastManager() {
     }
 
-    public static void show(Type type, String line1, String line2, String inviteAddress) {
-        currentToast = new Toast(type, line1, line2, inviteAddress, 6000);
+    public static void show(Type type, String line1, String line2) {
+        show(type, line1, line2, null, false);
+    }
+
+    private static void show(Type type, String line1, String line2, String inviteTarget, boolean inviteTunnel) {
+        long duration = type == Type.INVITE ? ZyconnectSocketClient.INVITE_EXPIRE_MS : 6000L;
+        currentToast = new Toast(type, line1, line2, inviteTarget, inviteTunnel, duration);
     }
 
     public static void showFriendRequest(String username) {
         show(Type.FRIEND_REQUEST,
                 net.minecraft.network.chat.Component.translatable("zyconnect.toast.friend_request.title", username).getString(),
-                net.minecraft.network.chat.Component.translatable("zyconnect.toast.friend_request.body").getString(),
-                null);
+                net.minecraft.network.chat.Component.translatable("zyconnect.toast.friend_request.body").getString());
     }
 
     public static void showChat(String username, String message) {
         show(Type.CHAT,
                 net.minecraft.network.chat.Component.translatable("zyconnect.toast.chat.title", username).getString(),
-                message,
-                null);
+                message);
     }
 
-    public static void showInvite(String username, String serverAddress) {
+    public static void showInvite(String username, boolean tunnel, String serverAddress) {
         show(Type.INVITE,
                 net.minecraft.network.chat.Component.translatable("zyconnect.ui.invite_from", username).getString(),
                 net.minecraft.network.chat.Component.translatable("zyconnect.toast.invite.body").getString(),
-                serverAddress);
+                tunnel ? username : serverAddress,
+                tunnel);
     }
 
     public static void clearInviteToast() {
@@ -138,8 +145,8 @@ public final class ZyconnectToastManager {
         if (!isMouseOver(mouseX, mouseY, screenWidth, screenHeight)) {
             return false;
         }
-        if (toast.type == Type.INVITE && toast.inviteAddress != null && !toast.inviteAddress.isBlank()) {
-            return joinInviteAddress(toast.inviteAddress);
+        if (toast.type == Type.INVITE && toast.inviteTarget != null && !toast.inviteTarget.isBlank()) {
+            return joinInviteTarget(toast.inviteTarget, toast.inviteTunnel);
         }
         clear();
         return true;
@@ -150,21 +157,26 @@ public final class ZyconnectToastManager {
         if (toast == null || toast.type != Type.INVITE) {
             return false;
         }
-        if (toast.inviteAddress == null || toast.inviteAddress.isBlank()) {
+        if (toast.inviteTarget == null || toast.inviteTarget.isBlank()) {
             return false;
         }
-        return joinInviteAddress(toast.inviteAddress);
+        return joinInviteTarget(toast.inviteTarget, toast.inviteTunnel);
     }
 
-    private static boolean joinInviteAddress(String address) {
+    private static boolean joinInviteTarget(String target, boolean tunnel) {
         ZyconnectSocketClient.clearLastInvite();
+        clear();
         Minecraft mc = Minecraft.getInstance();
         if (mc == null) {
             return false;
         }
+        String address = tunnel ? WsTunnelManager.openClientTunnel(target) : target;
+        if (address == null || address.isBlank()) {
+            Zyconnect.LOGGER.warn("Failed to prepare invite connection for {}", target);
+            return true;
+        }
         if ("Singleplayer/LAN".equalsIgnoreCase(address) || "Unknown".equalsIgnoreCase(address)) {
             Zyconnect.LOGGER.warn("Invite address is not a direct multiplayer address: {}", address);
-            clear();
             return true;
         }
         try {
@@ -178,11 +190,9 @@ public final class ZyconnectToastManager {
             ServerData serverData = new ServerData("Zyconnect Invite", address, false);
             ConnectScreen.startConnecting(parent, mc, serverAddress, serverData, false);*/
             //?}
-            clear();
             return true;
         } catch (Exception e) {
             Zyconnect.LOGGER.warn("Failed to join invite address: {}", e.toString());
-            clear();
             return false;
         }
     }

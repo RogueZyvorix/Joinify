@@ -2,7 +2,7 @@ package com.roguezyvorix.zyconnect;
 
 import com.roguezyvorix.zyconnect.auth.ElyAuthManager;
 import com.roguezyvorix.zyconnect.client.ZyconnectKeybinds;
-import com.roguezyvorix.zyconnect.net.LanTunnelManager;
+import com.roguezyvorix.zyconnect.net.WsTunnelManager;
 import com.roguezyvorix.zyconnect.net.ZyconnectSocketClient;
 import com.roguezyvorix.zyconnect.ui.screen.ZyconnectScreen;
 import com.roguezyvorix.zyconnect.ui.toast.ZyconnectToastManager;
@@ -23,7 +23,7 @@ public class ZyconnectClient implements ClientModInitializer {
     public void onInitializeClient() {
         ZyconnectKeybinds.register();
         ZyconnectSocketClient.init();
-        LanTunnelManager.init();
+        WsTunnelManager.init();
         ElyAuthManager.init();
 
         HudRenderCallback.EVENT.register((guiGraphics, tickDelta) -> {

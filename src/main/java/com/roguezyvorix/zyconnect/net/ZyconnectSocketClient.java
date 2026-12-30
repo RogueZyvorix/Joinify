@@ -44,11 +44,13 @@ public final class ZyconnectSocketClient {
         public final String fromUsername;
         public final String serverAddress;
         public final long ts;
+        public final boolean tunnel;
 
-        public InviteNotification(String fromUsername, String serverAddress, long ts) {
+        public InviteNotification(String fromUsername, String serverAddress, long ts, boolean tunnel) {
             this.fromUsername = fromUsername;
             this.serverAddress = serverAddress;
             this.ts = ts;
+            this.tunnel = tunnel;
         }
     }
 
@@ -174,27 +176,39 @@ public final class ZyconnectSocketClient {
         send(obj.toString());
     }
 
-    public static void sendHostAndInvite(String toUsername) {
+    public static void sendWsHostInvite(String toUsername) {
         if (!ensureConnected()) return;
         JsonObject obj = new JsonObject();
-        obj.addProperty("type", "host_and_invite");
+        obj.addProperty("type", "ws_host_invite");
         obj.addProperty("toUsername", toUsername);
         send(obj.toString());
     }
 
-    public static void sendTunnelData(String connId, String base64Data) {
+    public static boolean sendWsTunnelOpen(String toHost, String connId) {
+        if (!ensureConnected()) return false;
+        JsonObject obj = new JsonObject();
+        obj.addProperty("type", "ws_tunnel_open");
+        obj.addProperty("toHost", toHost);
+        obj.addProperty("connId", connId);
+        send(obj.toString());
+        return true;
+    }
+
+    public static void sendWsTunnelData(String toUsername, String connId, String base64Data) {
         if (!ensureConnected()) return;
         JsonObject obj = new JsonObject();
-        obj.addProperty("type", "tunnel_data");
+        obj.addProperty("type", "ws_tunnel_data");
+        obj.addProperty("toUsername", toUsername);
         obj.addProperty("connId", connId);
         obj.addProperty("data", base64Data);
         send(obj.toString());
     }
 
-    public static void sendTunnelClose(String connId) {
+    public static void sendWsTunnelClose(String toUsername, String connId) {
         if (!ensureConnected()) return;
         JsonObject obj = new JsonObject();
-        obj.addProperty("type", "tunnel_close");
+        obj.addProperty("type", "ws_tunnel_close");
+        obj.addProperty("toUsername", toUsername);
         obj.addProperty("connId", connId);
         send(obj.toString());
     }
@@ -285,9 +299,25 @@ public final class ZyconnectSocketClient {
         try {
             JsonObject obj = JsonParser.parseString(text).getAsJsonObject();
             String type = getString(obj, "type");
+            if ("ws_tunnel_open".equals(type) || "ws_tunnel_data".equals(type) || "ws_tunnel_close".equals(type)) {
+                handleTunnelMessage(type, obj);
+                return;
+            }
             runOnClient(() -> handleMessage(type, obj));
         } catch (Exception e) {
             Zyconnect.LOGGER.warn("Zyconnect WS bad message: {}", e.toString());
+        }
+    }
+
+    private static void handleTunnelMessage(String type, JsonObject obj) {
+        switch (type) {
+            case "ws_tunnel_open" -> WsTunnelManager.handleTunnelOpen(
+                    getString(obj, "fromUsername"), getString(obj, "connId"));
+            case "ws_tunnel_data" -> WsTunnelManager.handleTunnelData(
+                    getString(obj, "connId"), getString(obj, "data"));
+            case "ws_tunnel_close" -> WsTunnelManager.handleTunnelClose(getString(obj, "connId"));
+            default -> {
+            }
         }
     }
 
@@ -303,21 +333,13 @@ public final class ZyconnectSocketClient {
                 statusMessage = Component.translatable("zyconnect.status.sync_success");
             }
             case "chat" -> handleChatMessage(obj);
-            case "invite" -> handleInviteMessage(obj);
+            case "invite" -> handleInviteMessage(obj, false);
+            case "ws_host_invite" -> handleInviteMessage(obj, true);
             case "friend_request" -> {
                 String from = getString(obj, "fromUsername");
                 statusMessage = Component.translatable("zyconnect.status.friend_request_from", from);
                 ZyconnectToastManager.showFriendRequest(from);
             }
-            case "host_and_invite" -> {
-                String address = getString(obj, "serverAddress");
-                if (!address.isEmpty()) {
-                    statusMessage = Component.translatable("zyconnect.status.host_relay_ready");
-                }
-            }
-            case "tunnel_open" -> LanTunnelManager.handleTunnelOpen(getString(obj, "connId"));
-            case "tunnel_data" -> LanTunnelManager.handleTunnelData(getString(obj, "connId"), getString(obj, "data"));
-            case "tunnel_close" -> LanTunnelManager.handleTunnelClose(getString(obj, "connId"));
             case "info" -> statusMessage = Component.literal(getString(obj, "message"));
             case "error" -> statusMessage = Component.translatable("zyconnect.status.error_prefix", getString(obj, "message"));
             case "pong" -> {
@@ -375,14 +397,17 @@ public final class ZyconnectSocketClient {
         }
     }
 
-    private static void handleInviteMessage(JsonObject obj) {
+    private static void handleInviteMessage(JsonObject obj, boolean tunnel) {
         String from = getString(obj, "fromUsername");
-        String serverAddress = getString(obj, "serverAddress");
+        if (from.isEmpty()) {
+            return;
+        }
+        String serverAddress = tunnel ? "" : getString(obj, "serverAddress");
         long ts = obj.has("ts") ? obj.get("ts").getAsLong() : System.currentTimeMillis();
-        lastInvite = new InviteNotification(from, serverAddress, ts);
+        lastInvite = new InviteNotification(from, serverAddress, ts, tunnel);
         inviteReceivedAt = System.currentTimeMillis();
         statusMessage = Component.translatable("zyconnect.ui.invite_from", from);
-        ZyconnectToastManager.showInvite(from, serverAddress);
+        ZyconnectToastManager.showInvite(from, tunnel, serverAddress);
 
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null) {
@@ -441,6 +466,7 @@ public final class ZyconnectSocketClient {
 
         @Override
         public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
+            WsTunnelManager.closeAll();
             runOnClient(() -> {
                 authenticated = false;
                 if (ZyconnectSocketClient.webSocket == webSocket) {
@@ -454,6 +480,7 @@ public final class ZyconnectSocketClient {
 
         @Override
         public void onError(WebSocket webSocket, Throwable error) {
+            WsTunnelManager.closeAll();
             runOnClient(() -> {
                 authenticated = false;
                 if (ZyconnectSocketClient.webSocket == webSocket) {

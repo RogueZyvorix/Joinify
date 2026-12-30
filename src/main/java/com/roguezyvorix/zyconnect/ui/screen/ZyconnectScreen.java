@@ -1,7 +1,7 @@
 package com.roguezyvorix.zyconnect.ui.screen;
 
 import com.roguezyvorix.zyconnect.auth.ElyAuthManager;
-import com.roguezyvorix.zyconnect.net.LanTunnelManager;
+import com.roguezyvorix.zyconnect.net.WsTunnelManager;
 import com.roguezyvorix.zyconnect.net.ZyconnectSocketClient;
 import com.roguezyvorix.zyconnect.ui.model.FriendEntry;
 import com.roguezyvorix.zyconnect.ui.toast.ZyconnectToastManager;
@@ -864,7 +864,7 @@ public class ZyconnectScreen extends Screen {
             if (ok) {
                 hostingModal = false;
                 focus = Focus.NONE;
-                LanTunnelManager.setActiveLanPort(port);
+                WsTunnelManager.setActiveLanPort(port);
                 setStatus(Component.translatable("zyconnect.status.host_success", port).getString(), false);
             } else {
                 setStatus(Component.translatable("zyconnect.status.host_failed_port", port).getString(), true);
@@ -927,10 +927,13 @@ public class ZyconnectScreen extends Screen {
         int btnX = right - PADDING - btnW;
         int btnY = statusTop + 20;
         if (isHovering(mx, my, btnX, btnY, btnW, 14)) {
-            String address = invite.serverAddress;
             ZyconnectSocketClient.clearLastInvite();
             ZyconnectToastManager.clearInviteToast();
-            joinServerAddress(address);
+            if (invite.tunnel) {
+                joinTunnelHost(invite.fromUsername);
+            } else {
+                joinServerAddress(invite.serverAddress);
+            }
             return true;
         }
         return false;
@@ -1030,7 +1033,7 @@ public class ZyconnectScreen extends Screen {
             return;
         }
         if (isSingleplayerHost() && isLanPublished()) {
-            LanTunnelManager.sendHostAndInvite(friend.getName());
+            WsTunnelManager.sendHostInvite(friend.getName());
         } else {
             String address = getCurrentServerAddress();
             ZyconnectSocketClient.sendInvite(friend.getName(), address);
@@ -1097,6 +1100,16 @@ public class ZyconnectScreen extends Screen {
         chatInput = "";
         focus = Focus.CHAT;
         setStatus(Component.translatable("zyconnect.status.message_sending").getString(), false);
+    }
+
+    private void joinTunnelHost(String hostUsername) {
+        setStatus(Component.translatable("zyconnect.status.connecting", hostUsername).getString(), false);
+        String localAddress = WsTunnelManager.openClientTunnel(hostUsername);
+        if (localAddress == null || localAddress.isBlank()) {
+            setStatus(Component.translatable("zyconnect.status.join_failed", "tunnel").getString(), true);
+            return;
+        }
+        joinServerAddress(localAddress);
     }
 
     private void joinServerAddress(String address) {

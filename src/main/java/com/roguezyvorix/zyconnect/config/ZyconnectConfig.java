@@ -3,16 +3,16 @@ package com.roguezyvorix.zyconnect.config;
 import com.roguezyvorix.zyconnect.Zyconnect;
 
 public final class ZyconnectConfig {
-    private static final String SERVER_URL = "ws://sg1.plugged.host:20077";
+    private static final String DEFAULT_SERVER_URL = "wss://artistic-strength-production-b8d1b07a.up.railway.app";
 
     private ZyconnectConfig() {
     }
 
     public static void load() {
-        Zyconnect.LOGGER.info("Using Zyconnect server URL: {}", SERVER_URL);
+        Zyconnect.LOGGER.info("Using Zyconnect server URL: {}", DEFAULT_SERVER_URL);
     }
 
     public static String getServerUrl() {
-        return SERVER_URL;
+        return DEFAULT_SERVER_URL;
     }
 }
