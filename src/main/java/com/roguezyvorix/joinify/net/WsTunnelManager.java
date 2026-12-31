@@ -1,6 +1,6 @@
-package com.roguezyvorix.zyconnect.net;
+package com.roguezyvorix.joinify.net;
 
-import com.roguezyvorix.zyconnect.Zyconnect;
+import com.roguezyvorix.joinify.Joinify;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.Minecraft;
 
@@ -24,7 +24,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Multiplexed TCP-over-WebSocket tunnel untuk hosting world Zyconnect.
+ * Multiplexed TCP-over-WebSocket tunnel untuk hosting world Joinify.
  *
  * Seluruh paket Minecraft dialirkan dua arah di dalam koneksi WebSocket yang
  * sama (satu port) memakai pesan "ws_tunnel_open", "ws_tunnel_data" (Base64),
@@ -43,7 +43,7 @@ public final class WsTunnelManager {
     private static final int MAX_PENDING_WRITES = 256;
 
     private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool(runnable -> {
-        Thread thread = new Thread(runnable, "zyconnect-ws-tunnel");
+        Thread thread = new Thread(runnable, "joinify-ws-tunnel");
         thread.setDaemon(true);
         return thread;
     });
@@ -66,7 +66,7 @@ public final class WsTunnelManager {
     }
 
     public static void sendHostInvite(String toUsername) {
-        ZyconnectSocketClient.sendWsHostInvite(toUsername);
+        JoinifySocketClient.sendWsHostInvite(toUsername);
     }
 
     /** Host side: friend asked to open a tunnel to our local LAN world. */
@@ -77,8 +77,8 @@ public final class WsTunnelManager {
         String peerUsername = fromUsername == null ? "" : fromUsername.trim();
         int port = resolveLanPort();
         if (port <= 0) {
-            Zyconnect.LOGGER.warn("WS tunnel open {} ignored: no active LAN port", connId);
-            ZyconnectSocketClient.sendWsTunnelClose(peerUsername, connId);
+            Joinify.LOGGER.warn("WS tunnel open {} ignored: no active LAN port", connId);
+            JoinifySocketClient.sendWsTunnelClose(peerUsername, connId);
             return;
         }
         TunnelConnection conn = new TunnelConnection(connId, peerUsername, true);
@@ -110,7 +110,7 @@ public final class WsTunnelManager {
                 closeQuietly(serverSocket);
                 return null;
             }
-            if (!ZyconnectSocketClient.sendWsTunnelOpen(host, connId)) {
+            if (!JoinifySocketClient.sendWsTunnelOpen(host, connId)) {
                 TUNNELS.remove(connId);
                 conn.markClosed();
                 return null;
@@ -119,7 +119,7 @@ public final class WsTunnelManager {
             return "127.0.0.1:" + localPort;
         } catch (Exception e) {
             closeQuietly(serverSocket);
-            Zyconnect.LOGGER.warn("WS tunnel open failed for {}: {}", host, e.toString());
+            Joinify.LOGGER.warn("WS tunnel open failed for {}: {}", host, e.toString());
             return null;
         }
     }
@@ -136,7 +136,7 @@ public final class WsTunnelManager {
         try {
             data = Base64.getDecoder().decode(base64Data);
         } catch (IllegalArgumentException e) {
-            Zyconnect.LOGGER.warn("WS tunnel {} received invalid base64 data", connId);
+            Joinify.LOGGER.warn("WS tunnel {} received invalid base64 data", connId);
             return;
         }
         if (data.length > 0) {
@@ -188,7 +188,7 @@ public final class WsTunnelManager {
             readLoop(conn, conn.socket.getInputStream());
         } catch (Exception e) {
             if (!conn.closed) {
-                Zyconnect.LOGGER.warn("WS tunnel {} host error: {}", conn.connId, e.toString());
+                Joinify.LOGGER.warn("WS tunnel {} host error: {}", conn.connId, e.toString());
             }
         } finally {
             closeLocal(conn.connId, true);
@@ -207,10 +207,10 @@ public final class WsTunnelManager {
             conn.attachOutput(out);
             readLoop(conn, localClient.getInputStream());
         } catch (SocketTimeoutException e) {
-            Zyconnect.LOGGER.warn("WS tunnel {} timed out waiting for local Minecraft client", conn.connId);
+            Joinify.LOGGER.warn("WS tunnel {} timed out waiting for local Minecraft client", conn.connId);
         } catch (Exception e) {
             if (!conn.closed) {
-                Zyconnect.LOGGER.warn("WS tunnel {} client error: {}", conn.connId, e.toString());
+                Joinify.LOGGER.warn("WS tunnel {} client error: {}", conn.connId, e.toString());
             }
         } finally {
             closeLocal(conn.connId, true);
@@ -227,7 +227,7 @@ public final class WsTunnelManager {
             byte[] chunk = new byte[read];
             System.arraycopy(buffer, 0, chunk, 0, read);
             String base64 = Base64.getEncoder().encodeToString(chunk);
-            ZyconnectSocketClient.sendWsTunnelData(conn.peerUsername, conn.connId, base64);
+            JoinifySocketClient.sendWsTunnelData(conn.peerUsername, conn.connId, base64);
         }
     }
 
@@ -241,7 +241,7 @@ public final class WsTunnelManager {
         }
         conn.markClosed();
         if (notifyPeer) {
-            ZyconnectSocketClient.sendWsTunnelClose(conn.peerUsername, connId);
+            JoinifySocketClient.sendWsTunnelClose(conn.peerUsername, connId);
         }
     }
 

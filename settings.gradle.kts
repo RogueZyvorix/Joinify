@@ -40,4 +40,4 @@ gradle.lifecycle.beforeProject {
     }
 }
 
-rootProject.name = "Zyconnect"
+rootProject.name = "Joinify"

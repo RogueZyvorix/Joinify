@@ -3,25 +3,25 @@
   "id": "${id}",
   "version": "${version}",
   "name": "${name}",
-  "description": "A lightweight Fabric companion mod for real-time friends, chat, and one-click multiplayer world hosting with Ely.by authentication.",
+  "description": "A lightweight Fabric companion mod for real-time friends, chat, custom skins, and one-click multiplayer world hosting with Ely.by and Microsoft/Mojang authentication.",
   "authors": [
     "RogueZyvorix"
   ],
   "contact": {
-    "sources": "https://github.com/RogueZyvorix/Zyconnect"
+    "sources": "https://github.com/RogueZyvorix/Joinify"
   },
   "license": "MIT",
   "icon": "assets/${id}/icon.png",
   "environment": "client",
   "entrypoints": {
     "client": [
-      "com.roguezyvorix.zyconnect.ZyconnectClient"
+      "com.roguezyvorix.joinify.JoinifyClient"
     ]
   },
   "mixins": [
-    "zyconnect.mixins.json"
+    "joinify.mixins.json"
   ],
-  "accessWidener": "zyconnect.ct",
+  "accessWidener": "joinify.ct",
   "depends": {
     "fabricloader": ">=0.17",
     "minecraft": "${minecraft}",

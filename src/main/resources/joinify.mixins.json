@@ -1,8 +1,9 @@
 {
   "required": true,
-  "package": "com.roguezyvorix.zyconnect.mixin",
+  "package": "com.roguezyvorix.joinify.mixin",
   "compatibilityLevel": "${java}",
   "client": [
+    "client.AbstractClientPlayerMixin",
     "client.PauseScreenMixin",
     "client.TitleScreenMixin"
   ],

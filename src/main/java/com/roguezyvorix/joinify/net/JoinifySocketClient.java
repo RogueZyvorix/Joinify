@@ -1,14 +1,15 @@
-package com.roguezyvorix.zyconnect.net;
+package com.roguezyvorix.joinify.net;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.roguezyvorix.zyconnect.Zyconnect;
-import com.roguezyvorix.zyconnect.auth.ElyAuthManager;
-import com.roguezyvorix.zyconnect.config.ZyconnectConfig;
-import com.roguezyvorix.zyconnect.ui.model.FriendEntry;
-import com.roguezyvorix.zyconnect.ui.toast.ZyconnectToastManager;
+import com.roguezyvorix.joinify.Joinify;
+import com.roguezyvorix.joinify.auth.AuthManager;
+import com.roguezyvorix.joinify.config.JoinifyConfig;
+import com.roguezyvorix.joinify.skin.JoinifySkinManager;
+import com.roguezyvorix.joinify.ui.model.FriendEntry;
+import com.roguezyvorix.joinify.ui.toast.JoinifyToastManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
@@ -25,7 +26,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-public final class ZyconnectSocketClient {
+public final class JoinifySocketClient {
     public static final class ChatMessage {
         public final String from;
         public final String to;
@@ -61,7 +62,7 @@ public final class ZyconnectSocketClient {
     private static volatile WebSocket webSocket;
     private static volatile boolean connecting = false;
     private static volatile boolean authenticated = false;
-    private static volatile Component statusMessage = Component.translatable("zyconnect.status.disconnected");
+    private static volatile Component statusMessage = Component.translatable("joinify.status.disconnected");
 
     public static final long INVITE_EXPIRE_MS = 30000L;
 
@@ -73,20 +74,20 @@ public final class ZyconnectSocketClient {
     private static volatile InviteNotification lastInvite = null;
     private static volatile long inviteReceivedAt = 0L;
 
-    private ZyconnectSocketClient() {
+    private JoinifySocketClient() {
     }
 
     public static void init() {
-        ZyconnectConfig.load();
+        JoinifyConfig.load();
     }
 
-    public static synchronized void onElyAuthenticated() {
+    public static synchronized void onAuthenticated() {
         connectIfNeeded();
     }
 
     public static synchronized void connectIfNeeded() {
-        if (ElyAuthManager.getStatus() != ElyAuthManager.Status.AUTHENTICATED) {
-            statusMessage = Component.translatable("zyconnect.status.waiting_ely_auth");
+        if (AuthManager.getStatus() != AuthManager.Status.AUTHENTICATED) {
+            statusMessage = Component.translatable("joinify.status.waiting_auth");
             return;
         }
         WebSocket ws = webSocket;
@@ -100,45 +101,71 @@ public final class ZyconnectSocketClient {
             return;
         }
         connecting = true;
-        statusMessage = Component.translatable("zyconnect.status.connecting_server");
+        statusMessage = Component.translatable("joinify.status.connecting_server");
         try {
             HTTP_CLIENT.newWebSocketBuilder()
                     .connectTimeout(Duration.ofSeconds(5))
-                    .buildAsync(URI.create(ZyconnectConfig.getServerUrl()), new Listener())
+                    .buildAsync(URI.create(JoinifyConfig.getServerUrl()), new Listener())
                     .whenComplete((socket, err) -> {
                         connecting = false;
                         if (err != null) {
-                            statusMessage = Component.translatable("zyconnect.status.connect_failed", safeMessage(err.getMessage()));
-                            Zyconnect.LOGGER.warn("Zyconnect WS connect failed: {}", err.toString());
+                            statusMessage = Component.translatable("joinify.status.connect_failed", safeMessage(err.getMessage()));
+                            Joinify.LOGGER.warn("Joinify WS connect failed: {}", err.toString());
                             webSocket = null;
                             authenticated = false;
                         } else {
                             webSocket = socket;
-                            statusMessage = Component.translatable("zyconnect.status.connected_authenticating");
-                            Zyconnect.LOGGER.info("Zyconnect WS connected");
+                            statusMessage = Component.translatable("joinify.status.connected_authenticating");
+                            Joinify.LOGGER.info("Joinify WS connected");
                             sendAuth();
                         }
                     });
         } catch (Exception e) {
             connecting = false;
-            statusMessage = Component.translatable("zyconnect.status.connect_failed", safeMessage(e.getMessage()));
-            Zyconnect.LOGGER.warn("Zyconnect WS connect error: {}", e.toString());
+            statusMessage = Component.translatable("joinify.status.connect_failed", safeMessage(e.getMessage()));
+            Joinify.LOGGER.warn("Joinify WS connect error: {}", e.toString());
         }
     }
 
     private static void sendAuth() {
         JsonObject obj = new JsonObject();
         obj.addProperty("type", "auth");
-        obj.addProperty("username", ElyAuthManager.getUsername());
-        obj.addProperty("uuid", ElyAuthManager.getUuid());
-        obj.addProperty("accessToken", ElyAuthManager.getAccessToken());
+        obj.addProperty("provider", AuthManager.getProvider());
+        obj.addProperty("username", AuthManager.getUsername());
+        obj.addProperty("uuid", AuthManager.getUuid());
+        obj.addProperty("accessToken", AuthManager.getAccessToken());
+        send(obj.toString());
+    }
+
+    public static boolean sendUpdateSkin(String skinBase64, String skinModel) {
+        if (!ensureConnected()) {
+            return false;
+        }
+        JsonObject obj = new JsonObject();
+        obj.addProperty("type", "update_skin");
+        obj.addProperty("skinBase64", skinBase64);
+        obj.addProperty("skinModel", "slim".equalsIgnoreCase(skinModel) ? "slim" : "default");
+        send(obj.toString());
+        return true;
+    }
+
+    public static void sendGetSkin(String username) {
+        if (username == null || username.isBlank()) {
+            return;
+        }
+        if (!ensureConnected()) {
+            return;
+        }
+        JsonObject obj = new JsonObject();
+        obj.addProperty("type", "get_skin");
+        obj.addProperty("username", username.trim());
         send(obj.toString());
     }
 
     public static void requestRefresh() {
         if (!ensureConnected()) return;
         send("{\"type\":\"refresh\"}");
-        statusMessage = Component.translatable("zyconnect.status.refresh_requested");
+        statusMessage = Component.translatable("joinify.status.refresh_requested");
     }
 
     public static void sendAddFriend(String targetUsername) {
@@ -216,12 +243,12 @@ public final class ZyconnectSocketClient {
     private static boolean ensureConnected() {
         WebSocket ws = webSocket;
         if (ws == null || ws.isOutputClosed()) {
-            statusMessage = Component.translatable("zyconnect.status.disconnected");
+            statusMessage = Component.translatable("joinify.status.disconnected");
             connectIfNeeded();
             return false;
         }
         if (!authenticated) {
-            statusMessage = Component.translatable("zyconnect.status.waiting_server_auth");
+            statusMessage = Component.translatable("joinify.status.waiting_server_auth");
             return false;
         }
         return true;
@@ -243,12 +270,12 @@ public final class ZyconnectSocketClient {
                             return current.sendText(text, true);
                         })
                         .exceptionally(err -> {
-                            Zyconnect.LOGGER.warn("Zyconnect WS send failed: {}", err.toString());
+                            Joinify.LOGGER.warn("Joinify WS send failed: {}", err.toString());
                             return null;
                         });
             }
         } catch (Exception e) {
-            Zyconnect.LOGGER.warn("Zyconnect WS send failed: {}", e.toString());
+            Joinify.LOGGER.warn("Joinify WS send failed: {}", e.toString());
         }
     }
 
@@ -305,7 +332,7 @@ public final class ZyconnectSocketClient {
             }
             runOnClient(() -> handleMessage(type, obj));
         } catch (Exception e) {
-            Zyconnect.LOGGER.warn("Zyconnect WS bad message: {}", e.toString());
+            Joinify.LOGGER.warn("Joinify WS bad message: {}", e.toString());
         }
     }
 
@@ -325,23 +352,25 @@ public final class ZyconnectSocketClient {
         switch (type) {
             case "auth_ok" -> {
                 authenticated = true;
-                statusMessage = Component.translatable("zyconnect.status.connected_as", getString(obj, "username"));
+                statusMessage = Component.translatable("joinify.status.connected_as", getString(obj, "username"));
             }
             case "sync" -> {
                 authenticated = true;
                 applySync(obj);
-                statusMessage = Component.translatable("zyconnect.status.sync_success");
+                statusMessage = Component.translatable("joinify.status.sync_success");
             }
             case "chat" -> handleChatMessage(obj);
+            case "skin_data" -> handleSkinMessage(obj);
+            case "peer_skin_updated" -> handleSkinMessage(obj);
             case "invite" -> handleInviteMessage(obj, false);
             case "ws_host_invite" -> handleInviteMessage(obj, true);
             case "friend_request" -> {
                 String from = getString(obj, "fromUsername");
-                statusMessage = Component.translatable("zyconnect.status.friend_request_from", from);
-                ZyconnectToastManager.showFriendRequest(from);
+                statusMessage = Component.translatable("joinify.status.friend_request_from", from);
+                JoinifyToastManager.showFriendRequest(from);
             }
             case "info" -> statusMessage = Component.literal(getString(obj, "message"));
-            case "error" -> statusMessage = Component.translatable("zyconnect.status.error_prefix", getString(obj, "message"));
+            case "error" -> statusMessage = Component.translatable("joinify.status.error_prefix", getString(obj, "message"));
             case "pong" -> {
             }
             default -> {
@@ -372,6 +401,33 @@ public final class ZyconnectSocketClient {
                 pending.add(name);
             }
         }
+
+        String selfName = getString(obj, "username");
+        if (!selfName.isEmpty()) {
+            if (obj.has("skinBase64")) {
+                handleSkinMessage(obj);
+            } else {
+                sendGetSkin(selfName);
+            }
+        }
+        for (FriendEntry entry : friends) {
+            if (!entry.getName().equalsIgnoreCase(selfName)) {
+                sendGetSkin(entry.getName());
+            }
+        }
+    }
+
+    private static void handleSkinMessage(JsonObject obj) {
+        String username = getString(obj, "username");
+        if (username.isEmpty()) {
+            return;
+        }
+        String skinBase64 = getString(obj, "skinBase64");
+        String skinModel = getString(obj, "skinModel");
+        boolean applied = JoinifySkinManager.applySkin(username, skinBase64, skinModel);
+        if (!applied && !skinBase64.isEmpty()) {
+            Joinify.LOGGER.warn("Joinify: skin dari {} ditolak (format/dimensi/ukuran tidak valid)", username);
+        }
     }
 
     private static void handleChatMessage(JsonObject obj) {
@@ -381,7 +437,7 @@ public final class ZyconnectSocketClient {
         long ts = obj.has("ts") ? obj.get("ts").getAsLong() : System.currentTimeMillis();
         if (from.isEmpty() || to.isEmpty()) return;
 
-        String me = ElyAuthManager.getUsername();
+        String me = AuthManager.getUsername();
         String peer = from.equalsIgnoreCase(me) ? to : from;
         String key = normalizeKey(peer);
         synchronized (chats) {
@@ -391,9 +447,9 @@ public final class ZyconnectSocketClient {
                 chats.put(key, new ArrayList<>(list.subList(list.size() - 50, list.size())));
             }
         }
-        statusMessage = Component.translatable("zyconnect.status.chat_from", from);
+        statusMessage = Component.translatable("joinify.status.chat_from", from);
         if (!from.equalsIgnoreCase(me)) {
-            ZyconnectToastManager.showChat(from, message);
+            JoinifyToastManager.showChat(from, message);
         }
     }
 
@@ -406,12 +462,12 @@ public final class ZyconnectSocketClient {
         long ts = obj.has("ts") ? obj.get("ts").getAsLong() : System.currentTimeMillis();
         lastInvite = new InviteNotification(from, serverAddress, ts, tunnel);
         inviteReceivedAt = System.currentTimeMillis();
-        statusMessage = Component.translatable("zyconnect.ui.invite_from", from);
-        ZyconnectToastManager.showInvite(from, tunnel, serverAddress);
+        statusMessage = Component.translatable("joinify.ui.invite_from", from);
+        JoinifyToastManager.showInvite(from, tunnel, serverAddress);
 
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null) {
-            mc.player.displayClientMessage(Component.translatable("zyconnect.toast.invite.chat", from), false);
+            mc.player.displayClientMessage(Component.translatable("joinify.toast.invite.chat", from), false);
         }
     }
 
@@ -448,7 +504,7 @@ public final class ZyconnectSocketClient {
 
         @Override
         public void onOpen(WebSocket webSocket) {
-            Zyconnect.LOGGER.info("Zyconnect WS opened");
+            Joinify.LOGGER.info("Joinify WS opened");
             webSocket.request(1);
         }
 
@@ -469,12 +525,12 @@ public final class ZyconnectSocketClient {
             WsTunnelManager.closeAll();
             runOnClient(() -> {
                 authenticated = false;
-                if (ZyconnectSocketClient.webSocket == webSocket) {
-                    ZyconnectSocketClient.webSocket = null;
+                if (JoinifySocketClient.webSocket == webSocket) {
+                    JoinifySocketClient.webSocket = null;
                 }
-                statusMessage = Component.translatable("zyconnect.status.disconnected_ws");
+                statusMessage = Component.translatable("joinify.status.disconnected_ws");
             });
-            Zyconnect.LOGGER.warn("Zyconnect WS closed: {} {}", statusCode, reason);
+            Joinify.LOGGER.warn("Joinify WS closed: {} {}", statusCode, reason);
             return CompletableFuture.completedFuture(null);
         }
 
@@ -483,12 +539,12 @@ public final class ZyconnectSocketClient {
             WsTunnelManager.closeAll();
             runOnClient(() -> {
                 authenticated = false;
-                if (ZyconnectSocketClient.webSocket == webSocket) {
-                    ZyconnectSocketClient.webSocket = null;
+                if (JoinifySocketClient.webSocket == webSocket) {
+                    JoinifySocketClient.webSocket = null;
                 }
-                statusMessage = Component.translatable("zyconnect.status.ws_error", safeMessage(error.getMessage()));
+                statusMessage = Component.translatable("joinify.status.ws_error", safeMessage(error.getMessage()));
             });
-            Zyconnect.LOGGER.warn("Zyconnect WS error: {}", error.toString());
+            Joinify.LOGGER.warn("Joinify WS error: {}", error.toString());
         }
     }
 }

@@ -1,7 +1,7 @@
 # See https://stonecutter.kikugie.dev/wiki/v2/reference/gradle-api/structured-properties
-mod.id = "zyconnect"
-mod.name = "Zyconnect"
-mod.group = "com.roguezyvorix.zyconnect"
+mod.id = "joinify"
+mod.name = "Joinify"
+mod.group = "com.roguezyvorix.joinify"
 mod.version = "0.2.0"
 
 publish.status = "stable"

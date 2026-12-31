@@ -1,8 +1,8 @@
-package com.roguezyvorix.zyconnect.ui.toast;
+package com.roguezyvorix.joinify.ui.toast;
 
-import com.roguezyvorix.zyconnect.Zyconnect;
-import com.roguezyvorix.zyconnect.net.WsTunnelManager;
-import com.roguezyvorix.zyconnect.net.ZyconnectSocketClient;
+import com.roguezyvorix.joinify.Joinify;
+import com.roguezyvorix.joinify.net.WsTunnelManager;
+import com.roguezyvorix.joinify.net.JoinifySocketClient;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.ConnectScreen;
@@ -10,7 +10,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 
-public final class ZyconnectToastManager {
+public final class JoinifyToastManager {
     public enum Type {
         INFO,
         FRIEND_REQUEST,
@@ -44,7 +44,7 @@ public final class ZyconnectToastManager {
 
     private static volatile Toast currentToast;
 
-    private ZyconnectToastManager() {
+    private JoinifyToastManager() {
     }
 
     public static void show(Type type, String line1, String line2) {
@@ -52,26 +52,26 @@ public final class ZyconnectToastManager {
     }
 
     private static void show(Type type, String line1, String line2, String inviteTarget, boolean inviteTunnel) {
-        long duration = type == Type.INVITE ? ZyconnectSocketClient.INVITE_EXPIRE_MS : 6000L;
+        long duration = type == Type.INVITE ? JoinifySocketClient.INVITE_EXPIRE_MS : 6000L;
         currentToast = new Toast(type, line1, line2, inviteTarget, inviteTunnel, duration);
     }
 
     public static void showFriendRequest(String username) {
         show(Type.FRIEND_REQUEST,
-                net.minecraft.network.chat.Component.translatable("zyconnect.toast.friend_request.title", username).getString(),
-                net.minecraft.network.chat.Component.translatable("zyconnect.toast.friend_request.body").getString());
+                net.minecraft.network.chat.Component.translatable("joinify.toast.friend_request.title", username).getString(),
+                net.minecraft.network.chat.Component.translatable("joinify.toast.friend_request.body").getString());
     }
 
     public static void showChat(String username, String message) {
         show(Type.CHAT,
-                net.minecraft.network.chat.Component.translatable("zyconnect.toast.chat.title", username).getString(),
+                net.minecraft.network.chat.Component.translatable("joinify.toast.chat.title", username).getString(),
                 message);
     }
 
     public static void showInvite(String username, boolean tunnel, String serverAddress) {
         show(Type.INVITE,
-                net.minecraft.network.chat.Component.translatable("zyconnect.ui.invite_from", username).getString(),
-                net.minecraft.network.chat.Component.translatable("zyconnect.toast.invite.body").getString(),
+                net.minecraft.network.chat.Component.translatable("joinify.ui.invite_from", username).getString(),
+                net.minecraft.network.chat.Component.translatable("joinify.toast.invite.body").getString(),
                 tunnel ? username : serverAddress,
                 tunnel);
     }
@@ -164,7 +164,7 @@ public final class ZyconnectToastManager {
     }
 
     private static boolean joinInviteTarget(String target, boolean tunnel) {
-        ZyconnectSocketClient.clearLastInvite();
+        JoinifySocketClient.clearLastInvite();
         clear();
         Minecraft mc = Minecraft.getInstance();
         if (mc == null) {
@@ -172,27 +172,27 @@ public final class ZyconnectToastManager {
         }
         String address = tunnel ? WsTunnelManager.openClientTunnel(target) : target;
         if (address == null || address.isBlank()) {
-            Zyconnect.LOGGER.warn("Failed to prepare invite connection for {}", target);
+            Joinify.LOGGER.warn("Failed to prepare invite connection for {}", target);
             return true;
         }
         if ("Singleplayer/LAN".equalsIgnoreCase(address) || "Unknown".equalsIgnoreCase(address)) {
-            Zyconnect.LOGGER.warn("Invite address is not a direct multiplayer address: {}", address);
+            Joinify.LOGGER.warn("Invite address is not a direct multiplayer address: {}", address);
             return true;
         }
         try {
             Screen parent = mc.screen;
             //? if >=1.20.5 {
             ServerAddress serverAddress = ServerAddress.parseString(address);
-            ServerData serverData = new ServerData("Zyconnect Invite", address, ServerData.Type.OTHER);
+            ServerData serverData = new ServerData("Joinify Invite", address, ServerData.Type.OTHER);
             ConnectScreen.startConnecting(parent, mc, serverAddress, serverData, false, null);
             //?} else {
             /*ServerAddress serverAddress = ServerAddress.parseString(address);
-            ServerData serverData = new ServerData("Zyconnect Invite", address, false);
+            ServerData serverData = new ServerData("Joinify Invite", address, false);
             ConnectScreen.startConnecting(parent, mc, serverAddress, serverData, false);*/
             //?}
             return true;
         } catch (Exception e) {
-            Zyconnect.LOGGER.warn("Failed to join invite address: {}", e.toString());
+            Joinify.LOGGER.warn("Failed to join invite address: {}", e.toString());
             return false;
         }
     }

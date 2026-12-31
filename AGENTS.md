@@ -1,8 +1,8 @@
 
 ## 1. Identity & Architecture
-- **Mod Name:** Zyconnect
-- **Mod ID:** `zyconnect`
-- **Base Package:** `com.roguezyvorix.zyconnect`
+- **Mod Name:** Joinify
+- **Mod ID:** `joinify`
+- **Base Package:** `com.roguezyvorix.joinify`
 - **Environment:** Client-side ONLY (`ClientModInitializer`, `environment: "client"` in `fabric.mod.json`). Never put server-only classes or server-side registration hooks.
 - **Mod Loader:** Fabric
 - **Mappings:** Yarn Mappings
@@ -15,10 +15,10 @@ This repository uses a single source tree (`src/main`) shared across multiple Mi
 2. When writing code that differs between Minecraft versions (e.g., `DrawContext` methods, `Identifier` constructors, or `Screen` rendering), always wrap them properly:
    ```java
    //? if >=1.21.1 {
-   Identifier id = Identifier.of("zyconnect", "textures/gui/panel.png");
+   Identifier id = Identifier.of("joinify", "textures/gui/panel.png");
    //?} else {
    /*
-   Identifier id = new Identifier("zyconnect", "textures/gui/panel.png");
+   Identifier id = new Identifier("joinify", "textures/gui/panel.png");
    */
    //?}
    ```
@@ -27,7 +27,7 @@ This repository uses a single source tree (`src/main`) shared across multiple Mi
 ## 3. Coding & Dependency Guidelines
 - **Lightweight Philosophy:** Keep the mod footprint small. Prefer built-in Java standard libraries (such as `java.net.http.HttpClient` for WebSocket/HTTP and `com.google.gson` bundled with Minecraft) instead of adding heavy external dependencies.
 - **UI & Rendering:** Use Minecraft's `DrawContext` for 2D rendering. Keep UI logic modular inside a dedicated `ui` or `screen` package.
-- **Mixins:** Register all mixins strictly under the `"client"` array inside `src/main/resources/zyconnect.mixins.json`. Keep mixins minimal and use `@Inject` cleanly without `@Overwrite`.
+- **Mixins:** Register all mixins strictly under the `"client"` array inside `src/main/resources/joinify.mixins.json`. Keep mixins minimal and use `@Inject` cleanly without `@Overwrite`.
 
 ## 4. Build & Verification Commands
 - **Check/Build single version (fast, low RAM):** `./gradlew :1.21.1:build`

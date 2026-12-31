@@ -26,7 +26,7 @@ val compatibleVersions: List<String> = sc.properties.rawOrNull("mod", "mc_releas
 loom {
     fabricModJsonPath = rootProject.file("src/main/resources/fabric.mod.json") // Useful for interface injection
     accessWidenerPath = sc.process(
-        rootProject.file("src/main/resources/zyconnect.ct"),
+        rootProject.file("src/main/resources/joinify.ct"),
         "build/processed.ct"
     )
 

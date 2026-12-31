@@ -1,6 +1,6 @@
-package com.roguezyvorix.zyconnect.mixin.client;
+package com.roguezyvorix.joinify.mixin.client;
 
-import com.roguezyvorix.zyconnect.ui.screen.ZyconnectScreen;
+import com.roguezyvorix.joinify.ui.screen.JoinifyScreen;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -17,7 +17,7 @@ public abstract class TitleScreenMixin extends Screen {
     }
 
     @Inject(method = "init", at = @At("TAIL"))
-    private void zyconnect$addOpenButton(CallbackInfo ci) {
+    private void joinify$addOpenButton(CallbackInfo ci) {
         int y = this.height / 4 + 48 + 24;
         for (var child : this.children()) {
             if (child instanceof Button button) {
@@ -28,9 +28,9 @@ public abstract class TitleScreenMixin extends Screen {
                 }
             }
         }
-        this.addRenderableWidget(Button.builder(Component.translatable("zyconnect.ui.title"), button -> {
+        this.addRenderableWidget(Button.builder(Component.translatable("joinify.ui.title"), button -> {
             if (this.minecraft != null) {
-                this.minecraft.setScreen(new ZyconnectScreen(this));
+                this.minecraft.setScreen(new JoinifyScreen(this));
             }
         }).bounds(this.width / 2 + 104 + 12, y, 80, 20).build());
     }

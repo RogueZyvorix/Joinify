@@ -1,4 +1,4 @@
-package com.roguezyvorix.zyconnect.ui.model;
+package com.roguezyvorix.joinify.ui.model;
 
 public class FriendEntry {
     private final String name;

@@ -43,7 +43,7 @@ replay_*.log
 
 .env
 
-# zyconnect server
+# joinify server
 Server/node_modules/
 Server/data/
 Server/
