@@ -3,7 +3,7 @@ package com.roguezyvorix.joinify.config;
 import com.roguezyvorix.joinify.Joinify;
 
 public final class JoinifyConfig {
-    private static final String DEFAULT_SERVER_URL = "wss://joinify-backend.up.railway.app";
+    private static final String DEFAULT_SERVER_URL = "wss://api-joinify.zyvnet.dpdns.org";
 
     private JoinifyConfig() {
     }

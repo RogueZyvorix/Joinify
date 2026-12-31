@@ -322,6 +322,19 @@ public final class JoinifySocketClient {
         return authenticated;
     }
 
+    public static boolean isConnected() {
+        WebSocket ws = webSocket;
+        return ws != null && !ws.isOutputClosed() && authenticated;
+    }
+
+    public static boolean isConnecting() {
+        if (connecting) {
+            return true;
+        }
+        WebSocket ws = webSocket;
+        return ws != null && !ws.isOutputClosed() && !authenticated;
+    }
+
     private static void onMessage(String text) {
         try {
             JsonObject obj = JsonParser.parseString(text).getAsJsonObject();

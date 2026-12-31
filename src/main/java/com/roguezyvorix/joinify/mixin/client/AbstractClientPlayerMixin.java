@@ -3,7 +3,6 @@ package com.roguezyvorix.joinify.mixin.client;
 import com.roguezyvorix.joinify.skin.JoinifySkinManager;
 import net.minecraft.client.player.AbstractClientPlayer;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -22,13 +21,19 @@ import net.minecraft.resources.ResourceLocation;*/
 
 @Mixin(AbstractClientPlayer.class)
 public abstract class AbstractClientPlayerMixin {
-    @Shadow
-    public abstract String getScoreboardName();
+    private String joinify$getPlayerName() {
+        AbstractClientPlayer self = (AbstractClientPlayer) (Object) this;
+        //? if >=1.21.11 {
+        return self.getGameProfile().name();
+        //?} else {
+        /*return self.getGameProfile().getName();
+        *///?}
+    }
 
     //? if >=1.21.9 {
     @Inject(method = "getSkin", at = @At("RETURN"), cancellable = true)
     private void joinify$applyCustomSkin(CallbackInfoReturnable<PlayerSkin> cir) {
-        String playerName = this.getScoreboardName();
+        String playerName = this.joinify$getPlayerName();
         if (playerName == null || !JoinifySkinManager.hasSkin(playerName)) {
             return;
         }
@@ -45,7 +50,7 @@ public abstract class AbstractClientPlayerMixin {
     //?} elif >=1.21.1 {
     /*@Inject(method = "getSkin", at = @At("RETURN"), cancellable = true)
     private void joinify$applyCustomSkin(CallbackInfoReturnable<PlayerSkin> cir) {
-        String playerName = this.getScoreboardName();
+        String playerName = this.joinify$getPlayerName();
         if (playerName == null || !JoinifySkinManager.hasSkin(playerName)) {
             return;
         }
@@ -62,7 +67,7 @@ public abstract class AbstractClientPlayerMixin {
     //?} else {
     /*@Inject(method = "getSkinTextureLocation", at = @At("RETURN"), cancellable = true)
     private void joinify$applyCustomSkinTexture(CallbackInfoReturnable<ResourceLocation> cir) {
-        String playerName = this.getScoreboardName();
+        String playerName = this.joinify$getPlayerName();
         if (playerName == null || !JoinifySkinManager.hasSkin(playerName)) {
             return;
         }
@@ -74,7 +79,7 @@ public abstract class AbstractClientPlayerMixin {
 
     @Inject(method = "getModelName", at = @At("RETURN"), cancellable = true)
     private void joinify$applyCustomSkinModel(CallbackInfoReturnable<String> cir) {
-        String playerName = this.getScoreboardName();
+        String playerName = this.joinify$getPlayerName();
         if (playerName == null || !JoinifySkinManager.hasSkin(playerName)) {
             return;
         }

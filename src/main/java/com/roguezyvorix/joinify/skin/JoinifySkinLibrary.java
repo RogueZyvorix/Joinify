@@ -1,0 +1,325 @@
+package com.roguezyvorix.joinify.skin;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.roguezyvorix.joinify.Joinify;
+import net.minecraft.client.Minecraft;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+
+public final class JoinifySkinLibrary {
+    public static final String FOLDER_NAME = "joinify_skins";
+    private static final String INDEX_FILE = "skins.json";
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+
+    private static final List<SkinEntry> ENTRIES = new ArrayList<>();
+    private static boolean loaded = false;
+
+    private JoinifySkinLibrary() {
+    }
+
+    public static final class SkinEntry {
+        public String id;
+        public String name;
+        public String fileName;
+        public String model; // "default" | "slim"
+
+        public SkinEntry() {
+        }
+
+        public SkinEntry(String id, String name, String fileName, String model) {
+            this.id = id;
+            this.name = name;
+            this.fileName = fileName;
+            this.model = model;
+        }
+
+        public String safeModel() {
+            return "slim".equalsIgnoreCase(model) ? "slim" : "default";
+        }
+
+        public boolean isSlim() {
+            return "slim".equalsIgnoreCase(model);
+        }
+    }
+
+    public static synchronized List<SkinEntry> list() {
+        ensureLoaded();
+        return Collections.unmodifiableList(new ArrayList<>(ENTRIES));
+    }
+
+    public static synchronized SkinEntry getById(String id) {
+        ensureLoaded();
+        if (id == null) return null;
+        for (SkinEntry entry : ENTRIES) {
+            if (id.equals(entry.id)) {
+                return entry;
+            }
+        }
+        return null;
+    }
+
+    public static synchronized void reload() {
+        loaded = false;
+        ENTRIES.clear();
+        ensureLoaded();
+    }
+
+    public static synchronized SkinEntry addSkin(File sourcePng, String model) {
+        ensureLoaded();
+        if (sourcePng == null || !sourcePng.isFile()) {
+            return null;
+        }
+        if (!sourcePng.getName().toLowerCase(Locale.ROOT).endsWith(".png")) {
+            return null;
+        }
+        JoinifySkinManager.ValidationResult validation = JoinifySkinManager.validateAndEncodeFile(sourcePng);
+        if (!validation.valid) {
+            return null;
+        }
+
+        File dir = getSkinsDirectory();
+        if (!dir.exists() && !dir.mkdirs()) {
+            return null;
+        }
+
+        String id = UUID.randomUUID().toString().replace("-", "");
+        String baseName = stripExtension(sourcePng.getName());
+        String safeBase = sanitizeFileBase(baseName);
+        if (safeBase.isEmpty()) {
+            safeBase = "skin";
+        }
+        String fileName = safeBase + "-" + id.substring(0, 8) + ".png";
+        File target = new File(dir, fileName);
+        try {
+            Files.copy(sourcePng.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            Joinify.LOGGER.warn("Joinify wardrobe: gagal menyalin skin: {}", e.toString());
+            return null;
+        }
+
+        String displayName = baseName.trim();
+        if (displayName.isEmpty()) {
+            displayName = "Skin";
+        }
+        SkinEntry entry = new SkinEntry(id, displayName, fileName, "slim".equalsIgnoreCase(model) ? "slim" : "default");
+        ENTRIES.add(0, entry);
+        save();
+        return entry;
+    }
+
+    public static synchronized boolean deleteSkin(String id) {
+        ensureLoaded();
+        SkinEntry target = null;
+        for (SkinEntry entry : ENTRIES) {
+            if (entry.id != null && entry.id.equals(id)) {
+                target = entry;
+                break;
+            }
+        }
+        if (target == null) {
+            return false;
+        }
+        ENTRIES.remove(target);
+        File file = resolveFile(target);
+        if (file != null && file.exists()) {
+            try {
+                Files.deleteIfExists(file.toPath());
+            } catch (IOException e) {
+                Joinify.LOGGER.warn("Joinify wardrobe: gagal menghapus file skin: {}", e.toString());
+            }
+        }
+        save();
+        return true;
+    }
+
+    public static synchronized void updateModel(String id, String model) {
+        ensureLoaded();
+        SkinEntry entry = getById(id);
+        if (entry == null) return;
+        entry.model = "slim".equalsIgnoreCase(model) ? "slim" : "default";
+        save();
+    }
+
+    public static synchronized void rename(String id, String name) {
+        ensureLoaded();
+        SkinEntry entry = getById(id);
+        if (entry == null) return;
+        String trimmed = name == null ? "" : name.trim();
+        if (!trimmed.isEmpty()) {
+            entry.name = trimmed;
+            save();
+        }
+    }
+
+    public static File resolveFile(SkinEntry entry) {
+        if (entry == null || entry.fileName == null || entry.fileName.isBlank()) {
+            return null;
+        }
+        File dir = getSkinsDirectory();
+        File file = new File(dir, entry.fileName);
+        try {
+            String dirPath = dir.getCanonicalPath();
+            String filePath = file.getCanonicalPath();
+            if (!filePath.startsWith(dirPath)) {
+                return null;
+            }
+        } catch (IOException e) {
+            return null;
+        }
+        return file;
+    }
+
+    public static File getSkinsDirectory() {
+        Minecraft mc = Minecraft.getInstance();
+        File base = mc != null && mc.gameDirectory != null ? mc.gameDirectory : new File(".");
+        File dir = new File(base, FOLDER_NAME);
+        if (!dir.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            dir.mkdirs();
+        }
+        return dir;
+    }
+
+    private static void ensureLoaded() {
+        if (loaded) {
+            return;
+        }
+        loaded = true;
+        ENTRIES.clear();
+        File dir = getSkinsDirectory();
+        File index = new File(dir, INDEX_FILE);
+        if (index.isFile()) {
+            try {
+                String json = Files.readString(index.toPath(), StandardCharsets.UTF_8);
+                JsonElement root = JsonParser.parseString(json);
+                if (root.isJsonArray()) {
+                    readArray(root.getAsJsonArray());
+                } else if (root.isJsonObject() && root.getAsJsonObject().has("skins")) {
+                    JsonObject obj = root.getAsJsonObject();
+                    if (obj.get("skins").isJsonArray()) {
+                        readArray(obj.getAsJsonArray("skins"));
+                    }
+                }
+            } catch (Exception e) {
+                Joinify.LOGGER.warn("Joinify wardrobe: gagal membaca skins.json: {}", e.toString());
+            }
+        }
+
+        // Backward-compat: import loose PNGs in folder not yet indexed
+        importLoosePngs(dir);
+        // Drop entries whose files are missing
+        ENTRIES.removeIf(entry -> {
+            File f = resolveFile(entry);
+            return f == null || !f.isFile();
+        });
+    }
+
+    private static void readArray(JsonArray arr) {
+        for (JsonElement el : arr) {
+            if (!el.isJsonObject()) continue;
+            JsonObject o = el.getAsJsonObject();
+            String id = getString(o, "id");
+            String name = getString(o, "name");
+            String fileName = getString(o, "fileName");
+            String model = getString(o, "model");
+            if (fileName.isEmpty()) continue;
+            if (id.isEmpty()) id = UUID.randomUUID().toString().replace("-", "");
+            if (name.isEmpty()) name = stripExtension(fileName);
+            ENTRIES.add(new SkinEntry(id, name, fileName, "slim".equalsIgnoreCase(model) ? "slim" : "default"));
+        }
+    }
+
+    private static void importLoosePngs(File dir) {
+        File[] files = dir.listFiles((d, name) -> name.toLowerCase(Locale.ROOT).endsWith(".png"));
+        if (files == null || files.length == 0) return;
+        for (File file : files) {
+            String fn = file.getName();
+            boolean known = false;
+            for (SkinEntry entry : ENTRIES) {
+                if (fn.equalsIgnoreCase(entry.fileName)) {
+                    known = true;
+                    break;
+                }
+            }
+            if (known) continue;
+            // only import if it looks like a valid skin
+            JoinifySkinManager.ValidationResult vr = JoinifySkinManager.validateAndEncodeFile(file);
+            if (!vr.valid) continue;
+            String id = UUID.randomUUID().toString().replace("-", "");
+            String name = stripExtension(fn);
+            ENTRIES.add(new SkinEntry(id, name, fn, "default"));
+        }
+        // save if we imported anything
+        save();
+    }
+
+    private static void save() {
+        File dir = getSkinsDirectory();
+        File index = new File(dir, INDEX_FILE);
+        JsonArray arr = new JsonArray();
+        for (SkinEntry entry : ENTRIES) {
+            JsonObject o = new JsonObject();
+            o.addProperty("id", entry.id);
+            o.addProperty("name", entry.name);
+            o.addProperty("fileName", entry.fileName);
+            o.addProperty("model", entry.safeModel());
+            arr.add(o);
+        }
+        JsonObject root = new JsonObject();
+        root.add("skins", arr);
+        try {
+            Files.writeString(index.toPath(), GSON.toJson(root), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            Joinify.LOGGER.warn("Joinify wardrobe: gagal menyimpan skins.json: {}", e.toString());
+        }
+    }
+
+    private static String getString(JsonObject obj, String key) {
+        if (obj == null || key == null || !obj.has(key) || obj.get(key).isJsonNull()) {
+            return "";
+        }
+        try {
+            return obj.get(key).getAsString();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private static String stripExtension(String name) {
+        if (name == null) return "";
+        int dot = name.lastIndexOf('.');
+        return dot > 0 ? name.substring(0, dot) : name;
+    }
+
+    private static String sanitizeFileBase(String name) {
+        if (name == null) return "";
+        String lowered = name.trim().toLowerCase(Locale.ROOT);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < lowered.length() && sb.length() < 32; i++) {
+            char c = lowered.charAt(i);
+            if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_') {
+                sb.append(c);
+            } else if (c == ' ' || c == '.') {
+                sb.append('-');
+            }
+        }
+        String out = sb.toString();
+        while (out.startsWith("-")) out = out.substring(1);
+        while (out.endsWith("-")) out = out.substring(0, out.length() - 1);
+        return out;
+    }
+}

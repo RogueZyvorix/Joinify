@@ -7,11 +7,15 @@ import com.roguezyvorix.joinify.net.JoinifySocketClient;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
+import java.lang.management.ManagementFactory;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.List;
+import java.util.Locale;
+import java.util.Properties;
 
 public final class AuthManager {
     public enum Status {
@@ -65,19 +69,45 @@ public final class AuthManager {
      * otherwise the session comes from a Microsoft/Mojang official account.
      */
     private static boolean detectAuthlibInjector() {
-        String[] properties = {
-                "authlib-injector.authserver.url",
-                "authlibinjector.authserver.url",
-                "authlib-injector.yggdrasil.prefetched"
-        };
-        for (String key : properties) {
-            String value = System.getProperty(key);
-            if (value != null && !value.isBlank()) {
-                return true;
+        try {
+            List<String> inputArguments = ManagementFactory.getRuntimeMXBean().getInputArguments();
+            for (String arg : inputArguments) {
+                if (containsAuthlibKeyword(arg)) {
+                    return true;
+                }
             }
+        } catch (Throwable ignored) {
+            // Runtime MXBean not available; continue with other checks.
         }
+
+        try {
+            Properties properties = System.getProperties();
+            for (String name : properties.stringPropertyNames()) {
+                if (containsAuthlibKeyword(name) || containsAuthlibKeyword(System.getProperty(name))) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+            // Properties inaccessible; continue with other checks.
+        }
+
+        try {
+            Class.forName("moe.yushi.authlibinjector.AuthlibInjector");
+            return true;
+        } catch (Throwable ignored) {
+            // authlib-injector class is not present on this classpath.
+        }
+
         String env = System.getenv("AUTHLIB_INJECTOR_AUTHSERVER_URL");
         return env != null && !env.isBlank();
+    }
+
+    private static boolean containsAuthlibKeyword(String value) {
+        if (value == null || value.isEmpty()) {
+            return false;
+        }
+        String lower = value.toLowerCase(Locale.ROOT);
+        return lower.contains("authlib-injector") || lower.contains("ely.by");
     }
 
     public static void verifyAsync() {
@@ -97,14 +127,7 @@ public final class AuthManager {
         Thread thread = new Thread(() -> {
             try {
                 if (PROVIDER_ELYBY.equals(currentProvider)) {
-                    String body = "{\"accessToken\":\"" + escapeJson(token) + "\"}";
-                    HttpRequest request = HttpRequest.newBuilder(ELY_VALIDATE_URI)
-                            .timeout(Duration.ofSeconds(10))
-                            .header("Content-Type", "application/json")
-                            .POST(HttpRequest.BodyPublishers.ofString(body))
-                            .build();
-                    HttpResponse<String> response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
-                    int code = response.statusCode();
+                    int code = validateElyToken(token);
                     if (code == 200 || code == 204) {
                         markAuthenticated(currentProvider, code);
                     } else {
@@ -121,7 +144,17 @@ public final class AuthManager {
                     HttpResponse<String> response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
                     int code = response.statusCode();
                     if (code == 200 && profileNameMatches(response.body(), currentUsername)) {
-                        markAuthenticated(currentProvider, code);
+                        markAuthenticated(PROVIDER_MOJANG, code);
+                    } else if (code == 401 || code == 404) {
+                        int elyCode = validateElyToken(token);
+                        if (elyCode == 200 || elyCode == 204) {
+                            provider = PROVIDER_ELYBY;
+                            Joinify.LOGGER.info("Mojang auth: verifikasi HTTP {}, fallback ke Ely.by berhasil (HTTP {})", code, elyCode);
+                            markAuthenticated(PROVIDER_ELYBY, elyCode);
+                        } else {
+                            status = Status.OFFLINE_UNVERIFIED;
+                            Joinify.LOGGER.warn("Mojang auth: token ditolak atau username tidak cocok (HTTP {}), fallback Ely.by juga gagal (HTTP {})", code, elyCode);
+                        }
                     } else {
                         status = Status.OFFLINE_UNVERIFIED;
                         Joinify.LOGGER.warn("Mojang auth: token ditolak atau username tidak cocok (HTTP {})", code);
@@ -134,6 +167,22 @@ public final class AuthManager {
         }, threadName);
         thread.setDaemon(true);
         thread.start();
+    }
+
+    private static int validateElyToken(String token) {
+        try {
+            String body = "{\"accessToken\":\"" + escapeJson(token) + "\"}";
+            HttpRequest request = HttpRequest.newBuilder(ELY_VALIDATE_URI)
+                    .timeout(Duration.ofSeconds(10))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(body))
+                    .build();
+            HttpResponse<String> response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
+            return response.statusCode();
+        } catch (Exception e) {
+            Joinify.LOGGER.warn("Ely.by auth: gagal menghubungi server validasi ({})", e.toString());
+            return -1;
+        }
     }
 
     private static void markAuthenticated(String authenticatedProvider, int httpCode) {

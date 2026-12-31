@@ -3,9 +3,11 @@ package com.roguezyvorix.joinify;
 import com.roguezyvorix.joinify.auth.AuthManager;
 import com.roguezyvorix.joinify.client.JoinifyKeybinds;
 import com.roguezyvorix.joinify.net.WsTunnelManager;
+import com.roguezyvorix.joinify.net.JoinifyAutoHost;
 import com.roguezyvorix.joinify.net.JoinifySocketClient;
 import com.roguezyvorix.joinify.ui.screen.JoinifyScreen;
 import com.roguezyvorix.joinify.ui.toast.JoinifyToastManager;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
@@ -85,6 +87,7 @@ public class JoinifyClient implements ClientModInitializer {
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            JoinifyAutoHost.tickClient(client);
             if (client.screen != null) {
                 inviteKeyWasDown = false;
                 return;

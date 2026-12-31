@@ -3,8 +3,6 @@ package com.roguezyvorix.joinify.ui.screen;
 import com.roguezyvorix.joinify.auth.AuthManager;
 import com.roguezyvorix.joinify.net.WsTunnelManager;
 import com.roguezyvorix.joinify.net.JoinifySocketClient;
-import com.roguezyvorix.joinify.skin.JoinifySkinManager;
-import com.roguezyvorix.joinify.skin.SkinFilePicker;
 import com.roguezyvorix.joinify.ui.model.FriendEntry;
 import com.roguezyvorix.joinify.ui.toast.JoinifyToastManager;
 import net.minecraft.client.gui.GuiGraphics;
@@ -56,7 +54,14 @@ public class JoinifyScreen extends Screen {
         HOST_PORT
     }
 
+    public enum Intent {
+        NONE,
+        HOST_WORLD
+    }
+
     private final Screen parent;
+    private final Intent intent;
+    private boolean intentHandled = false;
     private int selectedIndex = -1;
     private String selectedFriendName = "";
     private Tab activeTab = Tab.FRIENDS;
@@ -71,12 +76,15 @@ public class JoinifyScreen extends Screen {
     private boolean hostAllowCheats = false;
     private boolean hostOnlineMode = false;
     private String hostPort = "25565";
-    private boolean skinModal = false;
-    private boolean skinSlim = false;
 
     public JoinifyScreen(Screen parent) {
+        this(parent, Intent.NONE);
+    }
+
+    public JoinifyScreen(Screen parent, Intent intent) {
         super(Component.translatable("joinify.ui.title"));
         this.parent = parent;
+        this.intent = intent == null ? Intent.NONE : intent;
         JoinifySocketClient.connectIfNeeded();
     }
 
@@ -97,7 +105,8 @@ public class JoinifyScreen extends Screen {
     }
 
     private boolean isFullScreenMode() {
-        return this.minecraft != null && this.minecraft.level == null;
+        // Always full-screen (both from Title Screen and in-world) for better chat UX.
+        return true;
     }
 
     @Override
@@ -112,6 +121,12 @@ public class JoinifyScreen extends Screen {
     @Override
     public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         syncSelection();
+        if (!intentHandled) {
+            intentHandled = true;
+            if (intent == Intent.HOST_WORLD) {
+                openHostModal();
+            }
+        }
         if (isFullScreenMode()) {
             renderFullScreen(context, mouseX, mouseY);
         } else {
@@ -152,8 +167,7 @@ public class JoinifyScreen extends Screen {
         context.drawString(this.font, Component.translatable("joinify.ui.friends"), left + PADDING, listTop, COLOR_MUTED, true);
 
         int rowY = listTop + 12;
-        int buttonsY3 = bottom - STATUS_HEIGHT - PADDING - 18;
-        int buttonsY2 = buttonsY3 - 22;
+        int buttonsY2 = bottom - STATUS_HEIGHT - PADDING - 18;
         int buttonsY1 = buttonsY2 - 22;
         int listBottom = buttonsY1 - 4;
         renderFriendList(context, mouseX, mouseY, left, right, rowY, listBottom);
@@ -163,12 +177,10 @@ public class JoinifyScreen extends Screen {
         drawButton(context, mouseX, mouseY, left + PADDING + halfW + 6, buttonsY1, halfW, BUTTON_HEIGHT, Component.translatable("joinify.ui.refresh"));
         drawButton(context, mouseX, mouseY, left + PADDING, buttonsY2, halfW, BUTTON_HEIGHT, Component.translatable("joinify.ui.join"));
         drawButton(context, mouseX, mouseY, left + PADDING + halfW + 6, buttonsY2, halfW, BUTTON_HEIGHT, shouldShowHostButton() ? Component.translatable("joinify.ui.host_world") : Component.translatable("joinify.ui.invite"));
-        drawButton(context, mouseX, mouseY, left + PADDING, buttonsY3, SIDEBAR_WIDTH - PADDING * 2, BUTTON_HEIGHT, Component.translatable("joinify.ui.skin"));
 
         drawStatusBar(context, left, right, bottom, mouseX, mouseY);
         renderAddFriendModal(context, mouseX, mouseY);
         renderHostWorldModal(context, mouseX, mouseY);
-        renderSkinModal(context, mouseX, mouseY);
     }
 
     private void renderFullScreen(GuiGraphics context, int mouseX, int mouseY) {
@@ -204,7 +216,6 @@ public class JoinifyScreen extends Screen {
         drawStatusBar(context, left, right, bottom, mouseX, mouseY);
         renderAddFriendModal(context, mouseX, mouseY);
         renderHostWorldModal(context, mouseX, mouseY);
-        renderSkinModal(context, mouseX, mouseY);
     }
 
     private void drawHeader(GuiGraphics context, int mouseX, int mouseY, int left, int top, int right) {
@@ -272,9 +283,11 @@ public class JoinifyScreen extends Screen {
         }
 
         int addBtnY = bottom - 18;
-        drawButton(context, mouseX, mouseY, left, addBtnY, 90, BUTTON_HEIGHT, Component.translatable("joinify.ui.add_friend"));
-        drawButton(context, mouseX, mouseY, left + 96, addBtnY, 70, BUTTON_HEIGHT, Component.translatable("joinify.ui.refresh"));
-        drawButton(context, mouseX, mouseY, left + 172, addBtnY, 70, BUTTON_HEIGHT, Component.translatable("joinify.ui.skin"));
+        int totalW = (right - left);
+        int gap = 6;
+        int btnW = (totalW - gap) / 2;
+        drawButton(context, mouseX, mouseY, left, addBtnY, btnW, BUTTON_HEIGHT, Component.translatable("joinify.ui.add_friend"));
+        drawButton(context, mouseX, mouseY, left + btnW + gap, addBtnY, totalW - btnW - gap, BUTTON_HEIGHT, Component.translatable("joinify.ui.refresh"));
     }
 
     private void renderPendingList(GuiGraphics context, int mouseX, int mouseY, int left, int right, int rowY, int listBottom) {
@@ -456,41 +469,6 @@ public class JoinifyScreen extends Screen {
         drawButton(context, mouseX, mouseY, x + PADDING + 118, btnY, 70, BUTTON_HEIGHT, Component.translatable("joinify.ui.cancel"));
     }
 
-    private void renderSkinModal(GuiGraphics context, int mouseX, int mouseY) {
-        if (!skinModal) {
-            return;
-        }
-        context.fill(0, 0, this.width, this.height, 0xB0000000);
-
-        int modalW = 320;
-        int modalH = 170;
-        int x = (this.width - modalW) / 2;
-        int y = (this.height - modalH) / 2;
-        int x2 = x + modalW;
-        int y2 = y + modalH;
-
-        context.fill(x, y, x2, y2, 0xF0141A20);
-        context.fill(x, y, x2, y + 1, COLOR_PANEL_BORDER);
-        context.fill(x, y2 - 1, x2, y2, COLOR_PANEL_BORDER);
-        context.fill(x, y, x + 1, y2, COLOR_PANEL_BORDER);
-        context.fill(x2 - 1, y, x2, y2, COLOR_PANEL_BORDER);
-
-        context.drawString(this.font, Component.translatable("joinify.ui.skin.title"), x + PADDING, y + 10, COLOR_ACCENT, true);
-        Component prompt = trimToWidth(Component.translatable("joinify.ui.skin.prompt"), modalW - PADDING * 2);
-        context.drawString(this.font, prompt, x + PADDING, y + 30, COLOR_MUTED, true);
-        Component folderHint = trimToWidth(Component.translatable("joinify.ui.skin.folder_hint"), modalW - PADDING * 2);
-        context.drawString(this.font, folderHint, x + PADDING, y + 44, COLOR_MUTED, true);
-
-        int rowY = y + 68;
-        context.drawString(this.font, Component.translatable("joinify.ui.skin.model"), x + PADDING, rowY + 5, COLOR_MUTED, true);
-        drawButton(context, mouseX, mouseY, x + 120, rowY, 120, BUTTON_HEIGHT,
-                Component.translatable(skinSlim ? "joinify.ui.skin.model.slim" : "joinify.ui.skin.model.classic"));
-
-        int btnY = y + modalH - 28;
-        drawButton(context, mouseX, mouseY, x + PADDING, btnY, 130, BUTTON_HEIGHT, Component.translatable("joinify.ui.skin.choose"));
-        drawButton(context, mouseX, mouseY, x + PADDING + 138, btnY, 70, BUTTON_HEIGHT, Component.translatable("joinify.ui.cancel"));
-    }
-
     private void drawInputBox(GuiGraphics context, int x, int y, int w, int h, String value, boolean focused) {
         int border = focused ? COLOR_ACCENT : 0xFF3A4552;
         context.fill(x, y, x + w, y + h, COLOR_INPUT_BG);
@@ -560,8 +538,19 @@ public class JoinifyScreen extends Screen {
             drawSmallButton(context, mouseX, mouseY, btnX, btnY, btnW, 14, Component.translatable("joinify.ui.join"));
             context.drawString(this.font, trimToWidth(inviteText, (right - left) - PADDING * 3 - btnW), left + PADDING, statusTop + 24, 0xFF7DD3FC, true);
         } else {
-            Component hint = Component.translatable("joinify.ui.server_status", JoinifySocketClient.getStatusMessage());
-            context.drawString(this.font, trimToWidth(hint, (right - left) - PADDING * 2), left + PADDING, statusTop + 24, COLOR_MUTED, true);
+            Component serverLine;
+            int serverColor;
+            if (JoinifySocketClient.isConnected()) {
+                serverLine = Component.translatable("joinify.ui.server_online");
+                serverColor = 0xFF55FF55;
+            } else if (JoinifySocketClient.isConnecting()) {
+                serverLine = Component.translatable("joinify.ui.server_connecting");
+                serverColor = 0xFFFFFF55;
+            } else {
+                serverLine = Component.translatable("joinify.ui.server_offline");
+                serverColor = 0xFFFF5555;
+            }
+            context.drawString(this.font, trimToWidth(serverLine, (right - left) - PADDING * 2), left + PADDING, statusTop + 24, serverColor, true);
         }
     }
 
@@ -649,9 +638,6 @@ public class JoinifyScreen extends Screen {
             return true;
         }
 
-        if (skinModal) {
-            return handleSkinModalClick(mx, my);
-        }
         if (addingFriend) {
             return handleAddFriendModalClick(mx, my);
         }
@@ -661,8 +647,7 @@ public class JoinifyScreen extends Screen {
 
         int listTop = HEADER_HEIGHT + PADDING;
         int rowY = listTop + 12;
-        int buttonsY3 = bottom - STATUS_HEIGHT - PADDING - 18;
-        int buttonsY2 = buttonsY3 - 22;
+        int buttonsY2 = bottom - STATUS_HEIGHT - PADDING - 18;
         int buttonsY1 = buttonsY2 - 22;
         int listBottom = buttonsY1 - 4;
         if (handleFriendListClick(mx, my, left, right, rowY, listBottom)) {
@@ -688,10 +673,6 @@ public class JoinifyScreen extends Screen {
             } else {
                 handleInvite();
             }
-            return true;
-        }
-        if (isHovering(mx, my, left + PADDING, buttonsY3, SIDEBAR_WIDTH - PADDING * 2, BUTTON_HEIGHT)) {
-            openSkinModal();
             return true;
         }
 
@@ -738,9 +719,6 @@ public class JoinifyScreen extends Screen {
             return true;
         }
 
-        if (skinModal) {
-            return handleSkinModalClick(mx, my);
-        }
         if (addingFriend) {
             return handleAddFriendModalClick(mx, my);
         }
@@ -763,16 +741,15 @@ public class JoinifyScreen extends Screen {
         }
 
         int addBtnY = contentBottom - 18;
-        if (isHovering(mx, my, leftColLeft, addBtnY, 90, BUTTON_HEIGHT)) {
+        int totalW = (leftColRight - leftColLeft);
+        int gap = 6;
+        int btnW = (totalW - gap) / 2;
+        if (isHovering(mx, my, leftColLeft, addBtnY, btnW, BUTTON_HEIGHT)) {
             toggleAddFriend();
             return true;
         }
-        if (isHovering(mx, my, leftColLeft + 96, addBtnY, 70, BUTTON_HEIGHT)) {
+        if (isHovering(mx, my, leftColLeft + btnW + gap, addBtnY, totalW - btnW - gap, BUTTON_HEIGHT)) {
             refreshData();
-            return true;
-        }
-        if (isHovering(mx, my, leftColLeft + 172, addBtnY, 70, BUTTON_HEIGHT)) {
-            openSkinModal();
             return true;
         }
 
@@ -836,77 +813,6 @@ public class JoinifyScreen extends Screen {
             }
         }
         return false;
-    }
-
-    private boolean handleSkinModalClick(int mx, int my) {
-        if (!skinModal) {
-            return false;
-        }
-        int modalW = 320;
-        int modalH = 170;
-        int x = (this.width - modalW) / 2;
-        int y = (this.height - modalH) / 2;
-
-        int rowY = y + 68;
-        if (isHovering(mx, my, x + 120, rowY, 120, BUTTON_HEIGHT)) {
-            skinSlim = !skinSlim;
-            setStatus(Component.translatable("joinify.status.skin_model",
-                    Component.translatable(skinSlim ? "joinify.ui.skin.model.slim" : "joinify.ui.skin.model.classic")).getString(), false);
-            return true;
-        }
-
-        int btnY = y + modalH - 28;
-        if (isHovering(mx, my, x + PADDING, btnY, 130, BUTTON_HEIGHT)) {
-            chooseSkinFile();
-            return true;
-        }
-        if (isHovering(mx, my, x + PADDING + 138, btnY, 70, BUTTON_HEIGHT)) {
-            skinModal = false;
-            focus = Focus.NONE;
-            setStatus(Component.translatable("joinify.status.skin_cancelled").getString(), false);
-            return true;
-        }
-
-        if (mx < x || mx > x + modalW || my < y || my > y + modalH) {
-            skinModal = false;
-            focus = Focus.NONE;
-            setStatus(Component.translatable("joinify.status.skin_cancelled").getString(), false);
-            return true;
-        }
-        return true;
-    }
-
-    private void openSkinModal() {
-        addingFriend = false;
-        addFriendInput = "";
-        hostingModal = false;
-        skinModal = true;
-        focus = Focus.NONE;
-        skinSlim = "slim".equalsIgnoreCase(JoinifySkinManager.getSkinModel(AuthManager.getUsername()));
-        setStatus(Component.translatable("joinify.status.skin_prompt").getString(), false);
-    }
-
-    private void chooseSkinFile() {
-        File selected = SkinFilePicker.pickSkinFile(this.minecraft);
-        if (selected == null) {
-            setStatus(Component.translatable("joinify.status.skin_pick_cancelled").getString(), false);
-            return;
-        }
-        JoinifySkinManager.ValidationResult result = JoinifySkinManager.validateAndEncodeFile(selected);
-        if (!result.valid) {
-            setStatus(Component.translatable(result.errorKey).getString(), true);
-            return;
-        }
-        String model = skinSlim ? "slim" : "default";
-        JoinifySkinManager.applySkin(AuthManager.getUsername(), result.base64, model);
-        boolean sent = JoinifySocketClient.sendUpdateSkin(result.base64, model);
-        skinModal = false;
-        focus = Focus.NONE;
-        if (sent) {
-            setStatus(Component.translatable("joinify.status.skin_uploading", selected.getName()).getString(), false);
-        } else {
-            setStatus(Component.translatable("joinify.status.skin_local_only", selected.getName()).getString(), true);
-        }
     }
 
     private boolean handleHostModalClick(int mx, int my) {
@@ -1074,8 +980,7 @@ public class JoinifyScreen extends Screen {
         addingFriend = !addingFriend;
         if (addingFriend) {
             hostingModal = false;
-            skinModal = false;
-            addFriendInput = "";
+                addFriendInput = "";
             focus = Focus.ADD_FRIEND;
             setStatus(Component.translatable("joinify.status.add_friend_prompt").getString(), false);
         } else {
@@ -1094,7 +999,6 @@ public class JoinifyScreen extends Screen {
         }
         addingFriend = false;
         addFriendInput = "";
-        skinModal = false;
         hostingModal = true;
         focus = Focus.NONE;
         hostAllowCheats = false;
@@ -1304,12 +1208,6 @@ public class JoinifyScreen extends Screen {
     //?}
 
     private boolean handleKeyPressed(int keyCode, int scanCode, int modifiers) {
-        if (skinModal && keyCode == GLFW.GLFW_KEY_ESCAPE) {
-            skinModal = false;
-            focus = Focus.NONE;
-            setStatus(Component.translatable("joinify.status.skin_cancelled").getString(), false);
-            return true;
-        }
         if (focus == Focus.ADD_FRIEND && addingFriend) {
             if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
                 addingFriend = false;
