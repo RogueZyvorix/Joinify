@@ -7,9 +7,9 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.DefaultPlayerSkin;
+import net.minecraft.world.entity.LivingEntity;
 
 //? if >=1.21.9 {
-import net.minecraft.core.ClientAsset;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.PlayerSkin;
 //?} elif >=1.21.1 {
@@ -24,8 +24,61 @@ public final class PlayerPreviewRenderer {
     }
 
     /**
-     * Renders a 3D player preview when a local player entity exists.
-     * Otherwise renders a textured 2D full-body skin preview (all layers).
+     * Title screen: front-facing preview, no mouse follow.
+     * Uses standard InventoryScreen entity rendering when a local player exists.
+     * Falls back to a flat 2D front skin when no player entity is available.
+     */
+    public static void renderTitlePreview(GuiGraphics g, int centerX, int topY, int size) {
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer player = mc.player;
+        if (player != null) {
+            renderLivePlayer(g, centerX, topY, size, centerX, topY + (int) (size * 0.9f), 0.0f, player);
+            return;
+        }
+        renderFlatFront(g, centerX, topY, size);
+    }
+
+    /**
+     * Pause screen: 3D vanilla-like preview following the mouse.
+     */
+    public static void renderPausePreview(GuiGraphics g, int centerX, int topY, int size, int mouseX, int mouseY) {
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer player = mc.player;
+        if (player != null) {
+            renderLivePlayer(g, centerX, topY, size, mouseX, mouseY, 0.0f, player);
+            return;
+        }
+        renderFlatFront(g, centerX, topY, size);
+    }
+
+    /**
+     * Wardrobe: 3D full preview, rotatable with drag yaw.
+     */
+    public static void renderWardrobePreview(GuiGraphics g, int centerX, int topY, int size, int mouseX, int mouseY, float yawOffset, boolean dragging) {
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer player = mc.player;
+        if (player != null) {
+            float lookX = mouseX;
+            float lookY = mouseY;
+            if (dragging) {
+                float yawRadians = yawOffset * ((float) Math.PI / 180.0f);
+                lookX = centerX - (float) Math.sin(yawRadians) * 120.0f;
+                lookY = topY + size;
+            } else if (yawOffset != 0.0f) {
+                float yawRadians = yawOffset * ((float) Math.PI / 180.0f);
+                lookX = centerX - (float) Math.sin(yawRadians) * 120.0f;
+                lookY = mouseY;
+            }
+            renderLivePlayer(g, centerX, topY, size, (int) lookX, (int) lookY, 0.0f, player);
+            return;
+        }
+        renderFlatFront(g, centerX, topY, size);
+    }
+
+    /**
+     * Generic render entry point.
+     * When a local player exists, uses standard InventoryScreen entity rendering.
+     * When no local player exists, falls back to a flat 2D front skin.
      */
     public static void render(GuiGraphics g, int centerX, int topY, int size, int mouseX, int mouseY, float yawOffset) {
         Minecraft mc = Minecraft.getInstance();
@@ -34,11 +87,62 @@ public final class PlayerPreviewRenderer {
             renderLivePlayer(g, centerX, topY, size, mouseX, mouseY, yawOffset, player);
             return;
         }
-        render2DFullSkin(g, centerX, topY, size);
+        renderFlatFront(g, centerX, topY, size);
     }
 
     /**
-     * Render the actual in-world player entity (3D, follows mouse, includes all layers).
+     * Flat 2D front-facing skin preview (no mouse follow, no 3D rotation).
+     * Used as a safe fallback when no live player entity is available.
+     */
+    public static void renderFlatFront(GuiGraphics g, int centerX, int topY, int size) {
+        TextureInfo texInfo = resolveSkinTexture();
+        if (texInfo == null) {
+            renderPlaceholder(g, centerX, topY, size);
+            return;
+        }
+
+        int scale = Math.max(2, size / 16);
+        int head = 8 * scale;
+        int bodyW = 8 * scale;
+        int bodyH = 12 * scale;
+        int armW = 4 * scale;
+        int legH = 12 * scale;
+        int headX = centerX - head / 2;
+        int headY = topY;
+        int bodyY = headY + head;
+        int totalH = head + bodyH + legH;
+
+        int pad = 4;
+        g.fill(centerX - bodyW / 2 - armW - pad, topY - pad, centerX + bodyW / 2 + armW + pad, topY + totalH + pad, 0x33202A33);
+
+        blitSkinAny(g, texInfo, headX, headY, head, head, 8, 8, 8, 8, 64, 64);
+        blitSkinAny(g, texInfo, headX - scale / 2, headY - scale / 2, head + scale, head + scale, 40, 8, 8, 8, 64, 64);
+        blitSkinAny(g, texInfo, centerX - bodyW / 2, bodyY, bodyW, bodyH, 20, 20, 8, 12, 64, 64);
+        blitSkinAny(g, texInfo, centerX - bodyW / 2 - scale / 2, bodyY - scale / 2, bodyW + scale, bodyH + scale, 20, 36, 8, 12, 64, 64);
+        blitSkinAny(g, texInfo, centerX - bodyW / 2 - armW, bodyY, armW, bodyH, 44, 20, 4, 12, 64, 64);
+        blitSkinAny(g, texInfo, centerX - bodyW / 2 - armW - scale / 2, bodyY - scale / 2, armW + scale, bodyH + scale, 44, 36, 4, 12, 64, 64);
+        blitSkinAny(g, texInfo, centerX + bodyW / 2, bodyY, armW, bodyH, 36, 52, 4, 12, 64, 64);
+        blitSkinAny(g, texInfo, centerX + bodyW / 2 - scale / 2, bodyY - scale / 2, armW + scale, bodyH + scale, 52, 52, 4, 12, 64, 64);
+        blitSkinAny(g, texInfo, centerX - bodyW / 2, bodyY + bodyH, bodyW / 2, legH, 4, 20, 4, 12, 64, 64);
+        blitSkinAny(g, texInfo, centerX - bodyW / 2 - scale / 2, bodyY + bodyH - scale / 2, bodyW / 2 + scale, legH + scale, 4, 36, 4, 12, 64, 64);
+        blitSkinAny(g, texInfo, centerX, bodyY + bodyH, bodyW / 2, legH, 20, 52, 4, 12, 64, 64);
+        blitSkinAny(g, texInfo, centerX - scale / 2, bodyY + bodyH - scale / 2, bodyW / 2 + scale, legH + scale, 4, 52, 4, 12, 64, 64);
+    }
+
+    //? if >=1.21.9 {
+    private static void blitSkinAny(GuiGraphics g, TextureInfo info, int x, int y, int w, int h,
+                                    int u, int v, int regionW, int regionH, int texW, int texH) {
+        g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, info.texture, x, y, (float) u, (float) v, w, h, regionW, regionH, texW, texH);
+    }
+    //?} else {
+    /*private static void blitSkinAny(GuiGraphics g, TextureInfo info, int x, int y, int w, int h,
+                                    int u, int v, int regionW, int regionH, int texW, int texH) {
+        g.blit(info.texture, x, y, w, h, (float) u, (float) v, regionW, regionH, texW, texH);
+    }*/
+    //?}
+
+    /**
+     * Render the actual in-world player entity (3D, follows mouse) using the standard vanilla pipeline.
      */
     public static void renderLivePlayer(GuiGraphics g, int centerX, int topY, int size, int mouseX, int mouseY, float yawOffset, LocalPlayer player) {
         float yawRadians = yawOffset * ((float) Math.PI / 180.0f);
@@ -58,63 +162,6 @@ public final class PlayerPreviewRenderer {
         //?}
     }
 
-    /**
-     * Full 2D textured skin preview (front view) with outer layers.
-     * Used when no player entity exists (e.g. TitleScreen).
-     */
-    public static void render2DFullSkin(GuiGraphics g, int centerX, int topY, int size) {
-        TextureInfo texInfo = resolveSkinTexture();
-        if (texInfo == null) {
-            renderPlaceholder(g, centerX, topY, size);
-            return;
-        }
-
-        int scale = Math.max(2, size / 16);
-        int head = 8 * scale;
-        int bodyW = 8 * scale;
-        int bodyH = 12 * scale;
-        int armW = 4 * scale;
-        int legH = 12 * scale;
-        int headX = centerX - head / 2;
-        int headY = topY;
-        int bodyY = headY + head;
-        int totalH = head + bodyH + legH;
-
-        // subtle backdrop
-        int pad = 4;
-        g.fill(centerX - bodyW / 2 - armW - pad, topY - pad, centerX + bodyW / 2 + armW + pad, topY + totalH + pad, 0x33202A33);
-
-        // Head
-        blitSkin(g, texInfo, headX, headY, head, head, 8, 8, 8, 8, 64, 64);
-        // Hat overlay
-        blitSkin(g, texInfo, headX - scale / 2, headY - scale / 2, head + scale, head + scale, 40, 8, 8, 8, 64, 64);
-
-        // Body
-        blitSkin(g, texInfo, centerX - bodyW / 2, bodyY, bodyW, bodyH, 20, 20, 8, 12, 64, 64);
-        // Jacket overlay
-        blitSkin(g, texInfo, centerX - bodyW / 2 - scale / 2, bodyY - scale / 2, bodyW + scale, bodyH + scale, 20, 36, 8, 12, 64, 64);
-
-        // Right arm
-        blitSkin(g, texInfo, centerX - bodyW / 2 - armW, bodyY, armW, bodyH, 44, 20, 4, 12, 64, 64);
-        // Right arm overlay
-        blitSkin(g, texInfo, centerX - bodyW / 2 - armW - scale / 2, bodyY - scale / 2, armW + scale, bodyH + scale, 44, 36, 4, 12, 64, 64);
-
-        // Left arm
-        blitSkin(g, texInfo, centerX + bodyW / 2, bodyY, armW, bodyH, 36, 52, 4, 12, 64, 64);
-        // Left arm overlay
-        blitSkin(g, texInfo, centerX + bodyW / 2 - scale / 2, bodyY - scale / 2, armW + scale, bodyH + scale, 52, 52, 4, 12, 64, 64);
-
-        // Right leg
-        blitSkin(g, texInfo, centerX - bodyW / 2, bodyY + bodyH, bodyW / 2, legH, 4, 20, 4, 12, 64, 64);
-        // Right leg overlay
-        blitSkin(g, texInfo, centerX - bodyW / 2 - scale / 2, bodyY + bodyH - scale / 2, bodyW / 2 + scale, legH + scale, 4, 36, 4, 12, 64, 64);
-
-        // Left leg
-        blitSkin(g, texInfo, centerX, bodyY + bodyH, bodyW / 2, legH, 20, 52, 4, 12, 64, 64);
-        // Left leg overlay
-        blitSkin(g, texInfo, centerX - scale / 2, bodyY + bodyH - scale / 2, bodyW / 2 + scale, legH + scale, 4, 52, 4, 12, 64, 64);
-    }
-
     private static final class TextureInfo {
         //? if >=1.21.9 {
         final Identifier texture;
@@ -129,7 +176,6 @@ public final class PlayerPreviewRenderer {
         Minecraft mc = Minecraft.getInstance();
         String username = AuthManager.getUsername();
 
-        // Prefer Joinify-applied custom skin (active Joinify skin)
         if (username != null && !username.isBlank() && JoinifySkinManager.hasSkin(username)) {
             //? if >=1.21.9 {
             Identifier tex = JoinifySkinManager.getTextureId(username);
@@ -141,7 +187,6 @@ public final class PlayerPreviewRenderer {
             }
         }
 
-        // Fallback: default Minecraft skin texture (Steve/Alex) so preview is never a gray silhouette.
         try {
             //? if >=1.21.9 {
             if (mc.player != null) {
@@ -168,7 +213,6 @@ public final class PlayerPreviewRenderer {
         } catch (Exception ignored) {
         }
 
-        // Last resort: default skin
         try {
             //? if >=1.21.9 {
             return new TextureInfo(DefaultPlayerSkin.getDefaultTexture());
@@ -204,21 +248,4 @@ public final class PlayerPreviewRenderer {
         g.fill(centerX - bodyW / 2, bodyY + bodyH, centerX, bodyY + bodyH + legH, c);
         g.fill(centerX, bodyY + bodyH, centerX + bodyW / 2, bodyY + bodyH + legH, c2);
     }
-
-    //? if >=1.21.9 {
-    private static void blitSkin(GuiGraphics g, TextureInfo info, int x, int y, int w, int h,
-                                 int u, int v, int regionW, int regionH, int texW, int texH) {
-        g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, info.texture, x, y, (float) u, (float) v, w, h, regionW, regionH, texW, texH);
-    }
-    //?} elif >=1.21.1 {
-    /*private static void blitSkin(GuiGraphics g, TextureInfo info, int x, int y, int w, int h,
-                                 int u, int v, int regionW, int regionH, int texW, int texH) {
-        g.blit(info.texture, x, y, w, h, (float) u, (float) v, regionW, regionH, texW, texH);
-    }*/
-    //?} else {
-    /*private static void blitSkin(GuiGraphics g, TextureInfo info, int x, int y, int w, int h,
-                                 int u, int v, int regionW, int regionH, int texW, int texH) {
-        g.blit(info.texture, x, y, w, h, (float) u, (float) v, regionW, regionH, texW, texH);
-    }*/
-    //?}
 }

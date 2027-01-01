@@ -75,13 +75,26 @@ public class JoinifyWardrobeScreen extends Screen {
         reloadSkins();
         JoinifySocketClient.connectIfNeeded();
         captureOriginalSkin();
-        // Auto-select first skin so the preview is not empty
+
+        // Auto-select active skin (persisted) so the wardrobe reopens on the equipped skin.
+        String activeId = JoinifySkinLibrary.getActiveSkinId();
+        if (activeId != null && !activeId.isEmpty() && JoinifySkinLibrary.getById(activeId) != null) {
+            selectedId = activeId;
+        }
+
+        // Fallback: select first skin so the preview is not empty
         if ((selectedId == null || selectedId.isEmpty()) && !skins.isEmpty()) {
             SkinEntry first = skins.get(0);
             if (first != null && first.id != null) {
                 selectedId = first.id;
+            }
+        }
+
+        if (selectedId != null && !selectedId.isEmpty()) {
+            SkinEntry sel = JoinifySkinLibrary.getById(selectedId);
+            if (sel != null) {
                 previewSelectedSkin();
-                setStatus(Component.translatable("joinify.wardrobe.selected", first.name).getString(), false);
+                // Don't spam status on open; keep hint unless user acts.
             }
         }
     }
@@ -165,13 +178,8 @@ public class JoinifyWardrobeScreen extends Screen {
         g.fill(x + 6, previewTop, x + w - 6, previewTop + previewH, 0xFF0D1117);
         drawBorder(g, x + 6, previewTop, w - 12, previewH, 0xFF2A3440);
 
-        if (this.minecraft != null && this.minecraft.player != null) {
-            // 3D entity preview (uses the currently applied skin on the local player)
-            render3DPreview(g, centerX, previewTop + 10, previewSize, mouseX, mouseY);
-        } else {
-            // 2D fallback (full textured skin, follows selected/applied skin)
-            PlayerPreviewRenderer.render2DFullSkin(g, centerX, previewTop + 8, previewSize);
-        }
+        int previewModelTop = previewTop + Math.max(4, (previewH - (previewSize * 2 + 12)) / 2);
+        PlayerPreviewRenderer.renderWardrobePreview(g, centerX, previewModelTop, previewSize, mouseX, mouseY, previewYaw, draggingPreview);
 
         // selected name
         String name = selected != null ? selected.name : Component.translatable("joinify.wardrobe.none_selected").getString();
@@ -191,38 +199,6 @@ public class JoinifyWardrobeScreen extends Screen {
 
         int btnY3 = btnY2 + 24;
         drawButton(g, mouseX, mouseY, x + 8, btnY3, w - 16, 18, Component.translatable("joinify.wardrobe.open_folder"), false);
-    }
-
-    private void render3DPreview(GuiGraphics g, int centerX, int topY, int size, int mouseX, int mouseY) {
-        Minecraft mc = this.minecraft;
-        if (mc == null || mc.player == null) return;
-        // Follow cursor by default; when dragging, use drag yaw offset.
-        float lookX = (float) mouseX;
-        float lookY = (float) mouseY;
-        if (draggingPreview) {
-            float yawRadians = previewYaw * ((float) Math.PI / 180.0f);
-            lookX = centerX - (float) Math.sin(yawRadians) * 100.0f;
-            lookY = topY + size - 10;
-        } else if (previewYaw != 0.0f) {
-            // keep last drag rotation but still allow slight vertical follow
-            float yawRadians = previewYaw * ((float) Math.PI / 180.0f);
-            lookX = centerX - (float) Math.sin(yawRadians) * 100.0f;
-            lookY = (float) mouseY;
-        }
-
-        //? if >=1.21.1 {
-        int x1 = centerX - size;
-        int y1 = topY;
-        int x2 = centerX + size;
-        int y2 = topY + size * 2 + 20;
-        net.minecraft.client.gui.screens.inventory.InventoryScreen.renderEntityInInventoryFollowsMouse(
-                g, x1, y1, x2, y2, size, 0.0625f, lookX, lookY, mc.player);
-        //?} else {
-        /*float lookDx = (float) centerX - lookX;
-        float lookDy = (float) (topY + size * 0.9f) - lookY;
-        net.minecraft.client.gui.screens.inventory.InventoryScreen.renderEntityInInventoryFollowsMouse(
-                g, centerX, topY + size * 2, size, lookDx, lookDy, mc.player);*/
-        //?}
     }
 
     private void render2DSelectedPreview(GuiGraphics g, int centerX, int topY, int size, SkinEntry entry) {
@@ -343,6 +319,8 @@ public class JoinifyWardrobeScreen extends Screen {
     private void renderSkinCard(GuiGraphics g, int mouseX, int mouseY, int x, int y, SkinEntry entry) {
         boolean hover = isHovering(mouseX, mouseY, x, y, CARD_W, CARD_H);
         boolean selected = entry.id != null && entry.id.equals(selectedId);
+        String activeId = JoinifySkinLibrary.getActiveSkinId();
+        boolean active = entry.id != null && entry.id.equals(activeId);
         int bg = selected ? COLOR_CARD_SELECTED : (hover ? COLOR_CARD_HOVER : COLOR_CARD);
         g.fill(x, y, x + CARD_W, y + CARD_H, bg);
         drawBorder(g, x, y, CARD_W, CARD_H, selected ? COLOR_ACCENT : (hover ? 0xFF5A6A78 : 0xFF2A3440));
@@ -366,9 +344,9 @@ public class JoinifyWardrobeScreen extends Screen {
         g.fill(tagX, tagY, tagX + tagW, tagY + 12, entry.isSlim() ? 0xFF3B2F5C : 0xFF2F4A3B);
         g.drawString(this.font, model, tagX + 3, tagY + 2, 0xFFE6EDF3, true);
 
-        if (selected) {
+        if (active) {
             String sel = "✓";
-            g.drawString(this.font, sel, x + CARD_W - 10, y + 4, COLOR_ACCENT, true);
+            g.drawString(this.font, sel, x + CARD_W - 10, y + 4, 0xFF4ADE80, true);
         }
     }
 
@@ -748,6 +726,8 @@ public class JoinifyWardrobeScreen extends Screen {
         boolean sent = JoinifySocketClient.sendUpdateSkin(vr.base64, model);
         appliedToServer = true;
         previewChanged = false;
+        // Persist active skin selection
+        JoinifySkinLibrary.setActiveSkinIdAndSave(entry.id);
         // update original so closing doesn't revert
         originalHadSkin = true;
         originalBase64 = vr.base64;

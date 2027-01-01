@@ -27,6 +27,7 @@ public final class JoinifySkinLibrary {
 
     private static final List<SkinEntry> ENTRIES = new ArrayList<>();
     private static boolean loaded = false;
+    private static String activeSkinId = "";
 
     private JoinifySkinLibrary() {
     }
@@ -61,6 +62,50 @@ public final class JoinifySkinLibrary {
         return Collections.unmodifiableList(new ArrayList<>(ENTRIES));
     }
 
+    public static synchronized String getActiveSkinId() {
+        ensureLoaded();
+        return activeSkinId == null ? "" : activeSkinId;
+    }
+
+    public static synchronized void setActiveSkinId(String id) {
+        ensureLoaded();
+        String next = id == null ? "" : id.trim();
+        if (!next.equals(activeSkinId)) {
+            activeSkinId = next;
+            save();
+        } else {
+            // still persist if file didn't have it? ensure save called by caller when needed
+            activeSkinId = next;
+        }
+    }
+
+    public static synchronized void setActiveSkinIdAndSave(String id) {
+        ensureLoaded();
+        activeSkinId = id == null ? "" : id.trim();
+        save();
+    }
+
+    public static synchronized SkinEntry getActiveSkin() {
+        ensureLoaded();
+        return getById(activeSkinId);
+    }
+
+    public static synchronized SkinEntry findBySkinData(String base64, String model) {
+        ensureLoaded();
+        if (base64 == null || base64.isEmpty()) return null;
+        String wantModel = "slim".equalsIgnoreCase(model) ? "slim" : "default";
+        for (SkinEntry entry : ENTRIES) {
+            File file = resolveFile(entry);
+            if (file == null || !file.isFile()) continue;
+            JoinifySkinManager.ValidationResult vr = JoinifySkinManager.validateAndEncodeFile(file);
+            if (!vr.valid) continue;
+            if (base64.equals(vr.base64) && wantModel.equals(entry.safeModel())) {
+                return entry;
+            }
+        }
+        return null;
+    }
+
     public static synchronized SkinEntry getById(String id) {
         ensureLoaded();
         if (id == null) return null;
@@ -75,6 +120,7 @@ public final class JoinifySkinLibrary {
     public static synchronized void reload() {
         loaded = false;
         ENTRIES.clear();
+        activeSkinId = "";
         ensureLoaded();
     }
 
@@ -142,6 +188,9 @@ public final class JoinifySkinLibrary {
                 Joinify.LOGGER.warn("Joinify wardrobe: gagal menghapus file skin: {}", e.toString());
             }
         }
+        if (id != null && id.equals(activeSkinId)) {
+            activeSkinId = "";
+        }
         save();
         return true;
     }
@@ -208,11 +257,12 @@ public final class JoinifySkinLibrary {
                 JsonElement root = JsonParser.parseString(json);
                 if (root.isJsonArray()) {
                     readArray(root.getAsJsonArray());
-                } else if (root.isJsonObject() && root.getAsJsonObject().has("skins")) {
+                } else if (root.isJsonObject()) {
                     JsonObject obj = root.getAsJsonObject();
-                    if (obj.get("skins").isJsonArray()) {
+                    if (obj.has("skins") && obj.get("skins").isJsonArray()) {
                         readArray(obj.getAsJsonArray("skins"));
                     }
+                    activeSkinId = getString(obj, "activeSkinId");
                 }
             } catch (Exception e) {
                 Joinify.LOGGER.warn("Joinify wardrobe: gagal membaca skins.json: {}", e.toString());
@@ -281,6 +331,9 @@ public final class JoinifySkinLibrary {
         }
         JsonObject root = new JsonObject();
         root.add("skins", arr);
+        if (activeSkinId != null && !activeSkinId.isBlank()) {
+            root.addProperty("activeSkinId", activeSkinId);
+        }
         try {
             Files.writeString(index.toPath(), GSON.toJson(root), StandardCharsets.UTF_8);
         } catch (IOException e) {

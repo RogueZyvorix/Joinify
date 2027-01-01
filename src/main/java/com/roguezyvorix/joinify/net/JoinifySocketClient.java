@@ -440,6 +440,20 @@ public final class JoinifySocketClient {
         boolean applied = JoinifySkinManager.applySkin(username, skinBase64, skinModel);
         if (!applied && !skinBase64.isEmpty()) {
             Joinify.LOGGER.warn("Joinify: skin dari {} ditolak (format/dimensi/ukuran tidak valid)", username);
+            return;
+        }
+
+        // Persist activeSkinId when our own skin is synced from server/startup.
+        String me = AuthManager.getUsername();
+        if (applied && me != null && me.equalsIgnoreCase(username) && !skinBase64.isEmpty()) {
+            try {
+                com.roguezyvorix.joinify.skin.JoinifySkinLibrary.SkinEntry match =
+                        com.roguezyvorix.joinify.skin.JoinifySkinLibrary.findBySkinData(skinBase64, skinModel);
+                if (match != null && match.id != null) {
+                    com.roguezyvorix.joinify.skin.JoinifySkinLibrary.setActiveSkinIdAndSave(match.id);
+                }
+            } catch (Exception ignored) {
+            }
         }
     }
 

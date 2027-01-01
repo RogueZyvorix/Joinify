@@ -82,7 +82,9 @@ public abstract class TitleScreenMixin extends Screen {
         int previewSize = joinify$previewSize();
         int wardrobeBtnW = Math.min(90, previewSize * 2);
         int wardrobeBtnX = previewCenterX - wardrobeBtnW / 2;
-        int wardrobeBtnY = previewTop + previewSize * 2 + 14;
+        int nameY = previewTop - 12;
+        int renderTop = nameY + this.font.lineHeight + 14;
+        int wardrobeBtnY = renderTop + previewSize * 2 + 12 - 5;
         // Only add if it fits on screen
         if (wardrobeBtnX >= 2 && wardrobeBtnY + 20 < this.height - 2) {
             this.addRenderableWidget(Button.builder(Component.translatable("joinify.ui.quick.wardrobe"), button -> {
@@ -123,28 +125,12 @@ public abstract class TitleScreenMixin extends Screen {
         // label
         Component name = Component.literal(joinify$displayName());
         int nameW = this.font.width(name);
-        guiGraphics.drawString(this.font, name, previewCenterX - nameW / 2, previewTop - 12, 0xFFE6EDF3, true);
+        int nameY = previewTop - 12;
+        guiGraphics.drawString(this.font, name, previewCenterX - nameW / 2, nameY, 0xFFE6EDF3, true);
 
-        // 3D if player exists, else 2D
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.player != null) {
-            // Follow the cursor (InventoryScreen helper makes the model look at the mouse)
-            //? if >=1.21.1 {
-            int x1 = previewCenterX - previewSize;
-            int y1 = previewTop;
-            int x2 = previewCenterX + previewSize;
-            int y2 = previewTop + previewSize * 2 + 10;
-            net.minecraft.client.gui.screens.inventory.InventoryScreen.renderEntityInInventoryFollowsMouse(
-                    guiGraphics, x1, y1, x2, y2, previewSize, 0.0625f, (float) mouseX, (float) mouseY, mc.player);
-            //?} else {
-            /*float lookX = (float) previewCenterX - mouseX;
-            float lookY = (float) (previewTop + previewSize * 0.9f) - mouseY;
-            net.minecraft.client.gui.screens.inventory.InventoryScreen.renderEntityInInventoryFollowsMouse(
-                    guiGraphics, previewCenterX, previewTop + previewSize * 2, previewSize, lookX, lookY, mc.player);*/
-            //?}
-        } else {
-            PlayerPreviewRenderer.render(guiGraphics, previewCenterX, previewTop, previewSize, mouseX, mouseY, joinify$previewYaw);
-        }
+        // Front-facing, locked pose (no mouse follow). >=14px below username.
+        int renderTop = nameY + this.font.lineHeight + 14;
+        PlayerPreviewRenderer.renderTitlePreview(guiGraphics, previewCenterX, renderTop, previewSize);
     }
 
     @Unique

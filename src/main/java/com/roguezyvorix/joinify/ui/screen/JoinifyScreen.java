@@ -202,16 +202,26 @@ public class JoinifyScreen extends Screen {
 
         int contentTop = top + HEADER_HEIGHT + PADDING;
         int contentBottom = bottom - STATUS_HEIGHT - PADDING;
-        int leftColW = 260;
         int leftColLeft = left + PADDING;
-        int leftColRight = leftColLeft + leftColW;
-        int rightColLeft = leftColRight + 10;
-        int rightColRight = right - PADDING;
+        boolean hasSelection = getSelectedFriend() != null;
 
-        context.fill(leftColRight + 4, contentTop - 2, leftColRight + 5, contentBottom, 0xFF2A3440);
+        if (hasSelection) {
+            int leftColW = 260;
+            int leftColRight = leftColLeft + leftColW;
+            int rightColLeft = leftColRight + 10;
+            int rightColRight = right - PADDING;
 
-        renderLeftColumn(context, mouseX, mouseY, leftColLeft, leftColRight, contentTop, contentBottom);
-        renderChatColumn(context, mouseX, mouseY, rightColLeft, rightColRight, contentTop, contentBottom);
+            context.fill(leftColRight + 4, contentTop - 2, leftColRight + 5, contentBottom, 0xFF2A3440);
+
+            renderLeftColumn(context, mouseX, mouseY, leftColLeft, leftColRight, contentTop, contentBottom);
+            renderChatColumn(context, mouseX, mouseY, rightColLeft, rightColRight, contentTop, contentBottom);
+        } else {
+            // No friend selected: hide chat panel/input/send and expand friends panel.
+            if (focus == Focus.CHAT) {
+                focus = Focus.NONE;
+            }
+            renderLeftColumn(context, mouseX, mouseY, leftColLeft, right - PADDING, contentTop, contentBottom);
+        }
 
         drawStatusBar(context, left, right, bottom, mouseX, mouseY);
         renderAddFriendModal(context, mouseX, mouseY);
@@ -337,20 +347,7 @@ public class JoinifyScreen extends Screen {
             if (messages.isEmpty()) {
                 context.drawString(this.font, Component.translatable("joinify.ui.chat.no_messages"), left + 8, chatTop + 10, COLOR_MUTED, true);
             } else {
-                int msgY = chatTop + 8;
-                int maxY = chatBottom - 12;
-                int start = Math.max(0, messages.size() - ((chatBottom - chatTop - 16) / 12));
-                for (int i = start; i < messages.size(); i++) {
-                    JoinifySocketClient.ChatMessage msg = messages.get(i);
-                    if (msgY > maxY) {
-                        break;
-                    }
-                    String line = msg.from + ": " + msg.text;
-                    String clipped = trimToWidth(line, (right - left) - 16);
-                    int color = AuthManager.getUsername().equalsIgnoreCase(msg.from) ? COLOR_ACCENT : COLOR_TEXT;
-                    context.drawString(this.font, clipped, left + 8, msgY, color, true);
-                    msgY += 12;
-                }
+                renderChatBubbles(context, left, right, chatTop, chatBottom, messages);
             }
         }
 
@@ -358,6 +355,83 @@ public class JoinifyScreen extends Screen {
         int inputW = (right - left) - sendW - 6;
         drawInputBox(context, left, inputY, inputW, 18, chatInput, focus == Focus.CHAT);
         drawButton(context, mouseX, mouseY, left + inputW + 6, inputY, sendW, 18, Component.translatable("joinify.ui.send"));
+    }
+
+    private void renderChatBubbles(GuiGraphics context, int left, int right, int chatTop, int chatBottom, List<JoinifySocketClient.ChatMessage> messages) {
+        String myName = AuthManager.getUsername();
+        int panelW = right - left;
+        int bubbleMaxW = Math.max(80, Math.min((int) (panelW * 0.70f), panelW - 16));
+        int innerPadX = 6;
+        int innerPadY = 4;
+        int lineH = this.font.lineHeight;
+        int bubbleGap = 4;
+        int availableH = (chatBottom - 8) - (chatTop + 8);
+
+        class Bubble {
+            final boolean own;
+            final List<String> lines;
+            final int textW;
+            final int h;
+            Bubble(boolean own, List<String> lines, int textW, int h) {
+                this.own = own;
+                this.lines = lines;
+                this.textW = textW;
+                this.h = h;
+            }
+        }
+
+        List<Bubble> bubbles = new ArrayList<>();
+        int totalH = 0;
+        for (int i = 0; i < messages.size(); i++) {
+            JoinifySocketClient.ChatMessage msg = messages.get(i);
+            boolean own = myName != null && msg.from != null && myName.equalsIgnoreCase(msg.from);
+            List<String> lines = wrapText(msg.text == null ? "" : msg.text, bubbleMaxW - innerPadX * 2);
+            int textW = 0;
+            for (String line : lines) {
+                int w = this.font.width(line);
+                if (w > textW) textW = w;
+            }
+            int h = lines.size() * lineH + innerPadY * 2;
+            bubbles.add(new Bubble(own, lines, textW, h));
+            totalH += h + bubbleGap;
+        }
+
+        // Show the latest messages that fit
+        int start = 0;
+        int usedH = totalH;
+        while (start < bubbles.size() - 1 && usedH > availableH) {
+            usedH -= bubbles.get(start).h + bubbleGap;
+            start++;
+        }
+
+        int y = chatTop + 8;
+        for (int i = start; i < bubbles.size(); i++) {
+            Bubble b = bubbles.get(i);
+            if (y + b.h > chatBottom - 4) {
+                break;
+            }
+            int bubbleW = Math.min(bubbleMaxW, b.textW + innerPadX * 2);
+            int bubbleX = b.own ? (right - 8 - bubbleW) : (left + 8);
+            int bubbleY = y;
+
+            int bg = b.own ? 0xFF143D33 : 0xFF1C232E;
+            int border = b.own ? 0xFF23866B : 0xFF334155;
+            int textColor = b.own ? 0xFFD7FFF1 : COLOR_TEXT;
+
+            context.fill(bubbleX, bubbleY, bubbleX + bubbleW, bubbleY + b.h, bg);
+            context.fill(bubbleX, bubbleY, bubbleX + bubbleW, bubbleY + 1, border);
+            context.fill(bubbleX, bubbleY + b.h - 1, bubbleX + bubbleW, bubbleY + b.h, border);
+            context.fill(bubbleX, bubbleY, bubbleX + 1, bubbleY + b.h, border);
+            context.fill(bubbleX + bubbleW - 1, bubbleY, bubbleX + bubbleW, bubbleY + b.h, border);
+
+            int textY = bubbleY + innerPadY;
+            for (String line : b.lines) {
+                context.drawString(this.font, line, bubbleX + innerPadX, textY, textColor, true);
+                textY += lineH;
+            }
+
+            y += b.h + bubbleGap;
+        }
     }
 
     private void renderFriendList(GuiGraphics context, int mouseX, int mouseY, int left, int right, int rowY, int listBottom) {
@@ -589,6 +663,50 @@ public class JoinifyScreen extends Screen {
         return Component.literal(trimToWidth(text.getString(), maxWidth));
     }
 
+    private List<String> wrapText(String text, int maxWidth) {
+        List<String> lines = new ArrayList<>();
+        if (text == null || text.isEmpty()) {
+            lines.add("");
+            return lines;
+        }
+        if (maxWidth <= 8) {
+            lines.add(text);
+            return lines;
+        }
+        String[] words = text.split(" ", -1);
+        StringBuilder current = new StringBuilder();
+        for (String word : words) {
+            String candidate = current.length() == 0 ? word : current + " " + word;
+            if (this.font.width(candidate) <= maxWidth) {
+                current.setLength(0);
+                current.append(candidate);
+                continue;
+            }
+
+            if (current.length() > 0) {
+                lines.add(current.toString());
+                current.setLength(0);
+            }
+
+            String remaining = word;
+            while (!remaining.isEmpty() && this.font.width(remaining) > maxWidth) {
+                int cut = 1;
+                while (cut < remaining.length() && this.font.width(remaining.substring(0, cut + 1)) <= maxWidth) {
+                    cut++;
+                }
+                lines.add(remaining.substring(0, cut));
+                remaining = remaining.substring(cut);
+            }
+            if (!remaining.isEmpty()) {
+                current.append(remaining);
+            }
+        }
+        if (current.length() > 0 || lines.isEmpty()) {
+            lines.add(current.toString());
+        }
+        return lines;
+    }
+
     //? if >=1.21.9 {
     @Override
     public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubleClick) {
@@ -701,11 +819,9 @@ public class JoinifyScreen extends Screen {
 
         int contentTop = top + HEADER_HEIGHT + PADDING;
         int contentBottom = bottom - STATUS_HEIGHT - PADDING;
-        int leftColW = 260;
         int leftColLeft = left + PADDING;
-        int leftColRight = leftColLeft + leftColW;
-        int rightColLeft = leftColRight + 10;
-        int rightColRight = right - PADDING;
+        boolean hasSelection = getSelectedFriend() != null;
+        int leftColRight = hasSelection ? (leftColLeft + 260) : (right - PADDING);
 
         int tabW = (leftColRight - leftColLeft - 6) / 2;
         if (isHovering(mx, my, leftColLeft, contentTop, tabW, BUTTON_HEIGHT)) {
@@ -753,17 +869,21 @@ public class JoinifyScreen extends Screen {
             return true;
         }
 
-        int inputY = contentBottom - 20;
-        int sendW = 50;
-        int inputW = (rightColRight - rightColLeft) - sendW - 6;
-        if (isHovering(mx, my, rightColLeft, inputY, inputW, 18)) {
-            focus = Focus.CHAT;
-            setStatus(Component.translatable("joinify.status.typing").getString(), false);
-            return true;
-        }
-        if (isHovering(mx, my, rightColLeft + inputW + 6, inputY, sendW, 18)) {
-            sendChatMessage();
-            return true;
+        if (hasSelection) {
+            int rightColLeft = leftColRight + 10;
+            int rightColRight = right - PADDING;
+            int inputY = contentBottom - 20;
+            int sendW = 50;
+            int inputW = (rightColRight - rightColLeft) - sendW - 6;
+            if (isHovering(mx, my, rightColLeft, inputY, inputW, 18)) {
+                focus = Focus.CHAT;
+                setStatus(Component.translatable("joinify.status.typing").getString(), false);
+                return true;
+            }
+            if (isHovering(mx, my, rightColLeft + inputW + 6, inputY, sendW, 18)) {
+                sendChatMessage();
+                return true;
+            }
         }
 
         if (focus == Focus.CHAT) {
@@ -1245,7 +1365,7 @@ public class JoinifyScreen extends Screen {
             return false;
         }
 
-        if (focus == Focus.CHAT && isFullScreenMode()) {
+        if (focus == Focus.CHAT && isFullScreenMode() && getSelectedFriend() != null) {
             if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
                 focus = Focus.NONE;
                 return true;
@@ -1301,7 +1421,7 @@ public class JoinifyScreen extends Screen {
             }
             return true;
         }
-        if (focus == Focus.CHAT && isFullScreenMode()) {
+        if (focus == Focus.CHAT && isFullScreenMode() && getSelectedFriend() != null) {
             if (chatInput.length() < 64 && isAllowedChatChar(chr)) {
                 chatInput += chr;
                 return true;
