@@ -1,7 +1,9 @@
 package com.roguezyvorix.joinify.net;
 
 import com.roguezyvorix.joinify.Joinify;
+//? if fabric {
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+//?}
 import net.minecraft.client.Minecraft;
 
 import java.io.IOException;
@@ -55,10 +57,16 @@ public final class WsTunnelManager {
     }
 
     public static void init() {
+        //? if fabric {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-            closeHostTunnels();
-            activeLanPort = -1;
+            onClientDisconnect();
         });
+        //?}
+    }
+
+    public static void onClientDisconnect() {
+        closeHostTunnels();
+        activeLanPort = -1;
     }
 
     public static void setActiveLanPort(int port) {

@@ -1,96 +1,94 @@
 import me.modmuss50.mpp.ReleaseType
-import dev.kikugie.stonecutter.controller.task.StonecutterTaskMutexService
 
 plugins {
-    // This plugin applies the correct loom variant based on the Minecraft version
-    id("dev.kikugie.loom-back-compat")
+    id("dev.architectury.loom") version "1.13-SNAPSHOT"
     id("me.modmuss50.mod-publish-plugin")
 }
 
-// DO NOT set group = ...!
-version = "${sc.properties["mod.version"]}+${sc.current.version}"
+val loader = sc.current.project.substringAfterLast("-")
+val isFabric = loader == "fabric"
+val isForge = loader == "forge"
+val isNeoForge = loader == "neoforge"
+
+version = "${sc.properties["mod.version"]}+${sc.current.version}-${loader}"
 base.archivesName = sc.properties["mod.id"]
 
 val requiredJava: JavaVersion = when {
-    sc.current.parsed >= "26.1" -> JavaVersion.VERSION_25
-    sc.current.parsed >= "1.20.5" -> JavaVersion.VERSION_21
+    sc.current.parsed >= "1.20.6" -> JavaVersion.VERSION_21
     sc.current.parsed >= "1.18" -> JavaVersion.VERSION_17
     sc.current.parsed >= "1.17" -> JavaVersion.VERSION_16
     else -> JavaVersion.VERSION_1_8
 }
 
-// This can be used for publishing on Modrinth and Curseforge
 val compatibleVersions: List<String> = sc.properties.rawOrNull("mod", "mc_releases")
     ?.asList().orEmpty().map { it.toString() }
 
 loom {
-    fabricModJsonPath = rootProject.file("src/main/resources/fabric.mod.json") // Useful for interface injection
-    accessWidenerPath = sc.process(
-        rootProject.file("src/main/resources/joinify.ct"),
-        "build/processed.ct"
-    )
+    silentMojangMappingsLicense()
 
-    decompilerOptions.named("vineflower") {
-        options.put("mark-corresponding-synthetics", "1") // Adds names to lambdas - useful for mixins
+    if (isFabric) {
+        @Suppress("UnstableApiUsage")
+        accessWidenerPath = sc.process(
+            rootProject.file("src/main/resources/joinify.ct"),
+            "build/processed.ct"
+        )
     }
 
     runConfigs.all {
-        preferGradleTask = true
-        generateRunConfig = true
-        runDirectory = rootProject.file("run") // Shares the run directory between versions
-        jvmArguments.add("-Dmixin.debug.export=true") // Exports transformed classes for debugging
+        ideConfigGenerated(true)
+        runDir = "../../run"
     }
 }
 
-fabricApi.configureDataGeneration {
-    client = true
-    modId = sc.properties["mod.id"]
+repositories {
+    mavenCentral()
+    maven("https://maven.fabricmc.net/")
+    maven("https://maven.architectury.dev/")
+    maven("https://maven.minecraftforge.net/")
+    maven("https://maven.neoforged.net/releases/")
 }
-
-tasks.named("runDatagen") {
-    usesService(StonecutterTaskMutexService.create(gradle, name))
-}
-
 
 dependencies {
-    /**
-     * Fetches only the required Fabric API modules to not waste time downloading all of them for each version.
-     * @see <a href="https://github.com/FabricMC/fabric">List of Fabric API modules</a>
-     */
-    fun fapi(vararg modules: String) {
-        for (it in modules) modImplementation(fabricApi.module(it, sc.properties["deps.fabric_api"]))
+    minecraft("com.mojang:minecraft:${sc.current.version}")
+    mappings(loom.officialMojangMappings())
+
+    if (isFabric) {
+        modImplementation("net.fabricmc:fabric-loader:${sc.properties["deps.fabric_loader"]}")
+        fun fapi(vararg modules: String) {
+            for (it in modules) modImplementation(fabricApi.module(it, sc.properties["deps.fabric_api"]))
+        }
+        fapi(
+            "fabric-lifecycle-events-v1",
+            "fabric-key-binding-api-v1",
+            "fabric-screen-api-v1",
+            "fabric-rendering-v1",
+            "fabric-networking-api-v1"
+        )
     }
 
-    minecraft("com.mojang:minecraft:${sc.current.version}")
-    // Applies Mojang Mappings on obfuscated versions
-    loomx.applyMojangMappings()
+    if (isForge) {
+        "forge"("net.minecraftforge:forge:${sc.properties["deps.forge"]}")
+    }
 
-    // Use `mod{dependency type}` even on 26.1+ - loom-back-compat converts them
-    modImplementation("net.fabricmc:fabric-loader:${sc.properties["deps.fabric_loader"]}")
-    fapi(
-        "fabric-lifecycle-events-v1",
-        "fabric-resource-loader-v0",
-        "fabric-content-registries-v0",
-        "fabric-registry-sync-v0",
-        "fabric-key-binding-api-v1",
-        "fabric-screen-api-v1",
-        "fabric-rendering-v1",
-        "fabric-networking-api-v1"
-    )
-    fapi("fabric-data-generation-api-v1")
+    if (isNeoForge) {
+        "neoForge"("net.neoforged:neoforge:${sc.properties["deps.neoforge"]}")
+    }
 }
 
 java {
     withSourcesJar()
     targetCompatibility = requiredJava
     sourceCompatibility = requiredJava
-
     toolchain {
         languageVersion = JavaLanguageVersion.of(requiredJava.majorVersion)
     }
 }
 
 tasks {
+    withType<Jar>().configureEach {
+        manifest.attributes["MixinConfigs"] = "joinify.mixins.json"
+    }
+
     withType<ProcessResources>().configureEach {
         val mixinJava = "JAVA_${requiredJava.majorVersion}"
         filesMatching("*.mixins.json") { expand("java" to mixinJava) }
@@ -103,43 +101,44 @@ tasks {
             set(key, value)
         }
 
+        val loaderVersionValue = if (isFabric) sc.properties["deps.fabric_loader"] else "0"
+        val packFormatValue = sc.properties["mod.pack_format"]
         val props = buildMap {
             register("id", "mod.id")
             register("name", "mod.name")
             register("version", "mod.version")
             register("minecraft", "mod.mc_compat")
+            inputs.property("loader_version", loaderVersionValue)
+            set("loader_version", loaderVersionValue)
+            inputs.property("pack_format", packFormatValue)
+            set("pack_format", packFormatValue)
         }
 
         filesMatching("fabric.mod.json") { expand(props) }
+        filesMatching("META-INF/mods.toml") { expand(props) }
+        filesMatching("META-INF/neoforge.mods.toml") { expand(props) }
+        filesMatching("pack.mcmeta") { expand(props) }
+
+        if (isFabric) {
+            exclude("META-INF/mods.toml", "META-INF/neoforge.mods.toml")
+        } else if (isForge) {
+            exclude("fabric.mod.json", "META-INF/neoforge.mods.toml")
+        } else if (isNeoForge) {
+            exclude("fabric.mod.json", "META-INF/mods.toml")
+        }
     }
+
 
     register<Copy>("buildAndCollect") {
         group = "build"
         description = "Builds mod jars and copies results to `build/libs/{mod version}/`"
-
+        dependsOn("remapJar", "remapSourcesJar")
         inputs.property("version", sc.properties["mod.version"])
-        // loomx.mod(Sources)Jar returns the jar task for the applied loom variant
-        from(loomx.modJar.flatMap { it.archiveFile }, loomx.modSourcesJar.flatMap { it.archiveFile })
+        from(named("remapJar"))
+        from(named("remapSourcesJar"))
         into(rootProject.layout.buildDirectory.file("libs/${sc.properties["mod.version"]}"))
     }
 }
 
-publishMods {
-    val modrinthToken: String? = env.fetchOrNull("MODRINTH_TOKEN")
-    val publishMr: Boolean = sc.properties.getAs("publish.modrinth")
-    dryRun = sc.properties.getAs<Boolean>("publish.dry_run")
-        || (publishMr && modrinthToken == null)
-    type = ReleaseType.of(sc.properties["publish.status"])
-    file = loomx.modJar.flatMap { it.archiveFile }
-    additionalFiles.from(loomx.modSourcesJar.flatMap { it.archiveFile })
-    displayName = "${sc.properties["mod.name"]} Fabric ${sc.properties["mod.version"]} for ${sc.current.version}"
-    changelog = providers.fileContents(rootProject.layout.projectDirectory.file("CHANGELOG-latest.md")).asText
-    modLoaders.add("fabric")
 
-    if (publishMr) modrinth {
-        projectId = sc.properties["publish.modrinth_id"]
-        accessToken = modrinthToken
-        minecraftVersions.addAll(compatibleVersions)
-        requires("fabric-api")
-    }
-}
+// publishMods block omitted in phase 1 build; see stonecutter.gradle.kts for publish task wiring.

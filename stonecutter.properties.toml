@@ -2,42 +2,67 @@
 mod.id = "joinify"
 mod.name = "Joinify"
 mod.group = "com.roguezyvorix.joinify"
-mod.version = "0.2.0"
+mod.version = "0.2.1"
 
 publish.status = "stable"
 publish.dry_run = false
 publish.modrinth = true
-publish.modrinth_id = "AAAAAAAA"
+publish.modrinth_id = "p916TMkP"
 
-deps.fabric_loader = "0.20.1"
-loomx.loom_version = "1.20.2"
+deps.fabric_loader = "0.18.6"
 
-["1.21.11"]
-# Mod compatibility range in fabric.mod.json
-mod.mc_compat = "1.21.11"
+["1.18.2-fabric"]
+mod.mc_compat = "1.18.2"
+mod.pack_format = "8"
+mod.mc_releases = ["1.18.2"]
+deps.fabric_api = "0.77.0+1.18.2"
+loom.platform = "fabric"
 
-# List of releases to be marked compatible on Modrinth/Curseforge
-mod.mc_releases = ["1.21.11"]
+["1.18.2-forge"]
+mod.mc_compat = "1.18.2"
+mod.pack_format = "8"
+mod.mc_releases = ["1.18.2"]
+deps.forge = "1.18.2-40.2.21"
+loom.platform = "forge"
 
-# Per-version dependencies
-deps.fabric_api = "0.141.7+1.21.11"
-
-["1.21.1"]
-# Mod compatibility range in fabric.mod.json
-mod.mc_compat = "1.21.1"
-
-# List of releases to be marked compatible on Modrinth/Curseforge
-mod.mc_releases = ["1.21.1"]
-
-# Per-version dependencies
-deps.fabric_api = "0.116.19+1.21.1"
-
-["1.20.1"]
-# Mod compatibility range in fabric.mod.json
+["1.20.1-fabric"]
 mod.mc_compat = "1.20.1"
-
-# List of releases to be marked compatible on Modrinth/Curseforge
+mod.pack_format = "15"
 mod.mc_releases = ["1.20.1"]
+deps.fabric_api = "0.92.7+1.20.1"
+loom.platform = "fabric"
 
-# Per-version dependencies
-deps.fabric_api = "0.92.13+1.20.1"
+["1.20.1-forge"]
+mod.mc_compat = "1.20.1"
+mod.pack_format = "15"
+mod.mc_releases = ["1.20.1"]
+deps.forge = "1.20.1-47.3.12"
+loom.platform = "forge"
+
+["1.21.1-fabric"]
+mod.mc_compat = "1.21.1"
+mod.pack_format = "34"
+mod.mc_releases = ["1.21.1"]
+deps.fabric_api = "0.116.9+1.21.1"
+loom.platform = "fabric"
+
+["1.21.1-neoforge"]
+mod.mc_compat = "1.21.1"
+mod.pack_format = "34"
+mod.mc_releases = ["1.21.1"]
+deps.neoforge = "21.1.219"
+loom.platform = "neoforge"
+
+["1.21.11-fabric"]
+mod.mc_compat = "1.21.11"
+mod.pack_format = "75"
+mod.mc_releases = ["1.21.11"]
+deps.fabric_api = "0.141.3+1.21.11"
+loom.platform = "fabric"
+
+["1.21.11-neoforge"]
+mod.mc_compat = "1.21.11"
+mod.pack_format = "75"
+mod.mc_releases = ["1.21.11"]
+deps.neoforge = "21.11.38-beta"
+loom.platform = "neoforge"

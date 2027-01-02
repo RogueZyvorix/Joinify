@@ -1,10 +1,17 @@
 package com.roguezyvorix.joinify.ui.toast;
 
+import com.roguezyvorix.joinify.ui.JoinifyTexts;
+import com.roguezyvorix.joinify.ui.render.Draw;
 import com.roguezyvorix.joinify.Joinify;
 import com.roguezyvorix.joinify.net.WsTunnelManager;
 import com.roguezyvorix.joinify.net.JoinifySocketClient;
 import net.minecraft.client.Minecraft;
+//? if >=1.20.1 {
 import net.minecraft.client.gui.GuiGraphics;
+//?} else {
+/*import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.gui.GuiComponent;*/
+//?}
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ServerData;
@@ -58,20 +65,20 @@ public final class JoinifyToastManager {
 
     public static void showFriendRequest(String username) {
         show(Type.FRIEND_REQUEST,
-                net.minecraft.network.chat.Component.translatable("joinify.toast.friend_request.title", username).getString(),
-                net.minecraft.network.chat.Component.translatable("joinify.toast.friend_request.body").getString());
+                com.roguezyvorix.joinify.ui.JoinifyTexts.tr("joinify.toast.friend_request.title", username).getString(),
+                com.roguezyvorix.joinify.ui.JoinifyTexts.tr("joinify.toast.friend_request.body").getString());
     }
 
     public static void showChat(String username, String message) {
         show(Type.CHAT,
-                net.minecraft.network.chat.Component.translatable("joinify.toast.chat.title", username).getString(),
+                com.roguezyvorix.joinify.ui.JoinifyTexts.tr("joinify.toast.chat.title", username).getString(),
                 message);
     }
 
     public static void showInvite(String username, boolean tunnel, String serverAddress) {
         show(Type.INVITE,
-                net.minecraft.network.chat.Component.translatable("joinify.ui.invite_from", username).getString(),
-                net.minecraft.network.chat.Component.translatable("joinify.toast.invite.body").getString(),
+                com.roguezyvorix.joinify.ui.JoinifyTexts.tr("joinify.ui.invite_from", username).getString(),
+                com.roguezyvorix.joinify.ui.JoinifyTexts.tr("joinify.toast.invite.body").getString(),
                 tunnel ? username : serverAddress,
                 tunnel);
     }
@@ -96,7 +103,11 @@ public final class JoinifyToastManager {
         currentToast = null;
     }
 
+    //? if >=1.20.1 {
     public static void render(GuiGraphics context, int screenWidth, int screenHeight) {
+    //?} else {
+    /*public static void render(PoseStack context, int screenWidth, int screenHeight) {*/
+    //?}
         Toast toast = getCurrentToast();
         if (toast == null) {
             return;
@@ -114,11 +125,11 @@ public final class JoinifyToastManager {
         int x = screenWidth - w - 8;
         int y = screenHeight - h - 8;
 
-        context.fill(x - 1, y - 1, x + w + 1, y + h + 1, 0xFF2DD4A8);
-        context.fill(x, y, x + w, y + h, 0xEE141A20);
-        context.drawString(mc.font, trim(mc, l1, w - 12), x + 6, y + 6, 0xFFE6EDF3, true);
+        Draw.fill(context, x - 1, y - 1, x + w + 1, y + h + 1, 0xFF2DD4A8);
+        Draw.fill(context, x, y, x + w, y + h, 0xEE141A20);
+        Draw.drawString(context, mc.font, trim(mc, l1, w - 12), x + 6, y + 6, 0xFFE6EDF3, true);
         int l2Color = toast.type == Type.INVITE ? 0xFF7DD3FC : 0xFF9AA7B2;
-        context.drawString(mc.font, trim(mc, l2, w - 12), x + 6, y + 20, l2Color, true);
+        Draw.drawString(context, mc.font, trim(mc, l2, w - 12), x + 6, y + 20, l2Color, true);
     }
 
     public static boolean isMouseOver(double mouseX, double mouseY, int screenWidth, int screenHeight) {
@@ -185,6 +196,10 @@ public final class JoinifyToastManager {
             ServerAddress serverAddress = ServerAddress.parseString(address);
             ServerData serverData = new ServerData("Joinify Invite", address, ServerData.Type.OTHER);
             ConnectScreen.startConnecting(parent, mc, serverAddress, serverData, false, null);
+            //?} else if <=1.18.2 {
+            /*ServerAddress serverAddress = ServerAddress.parseString(address);
+            ServerData serverData = new ServerData("Joinify Invite", address, false);
+            ConnectScreen.startConnecting(parent, mc, serverAddress, serverData);*/
             //?} else {
             /*ServerAddress serverAddress = ServerAddress.parseString(address);
             ServerData serverData = new ServerData("Joinify Invite", address, false);

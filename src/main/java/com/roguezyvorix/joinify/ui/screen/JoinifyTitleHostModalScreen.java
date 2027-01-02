@@ -1,13 +1,20 @@
 package com.roguezyvorix.joinify.ui.screen;
 
+import com.roguezyvorix.joinify.ui.JoinifyTexts;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.roguezyvorix.joinify.Joinify;
 import com.roguezyvorix.joinify.net.JoinifyAutoHost;
 import net.minecraft.client.Minecraft;
+//? if >=1.20.1 {
 import net.minecraft.client.gui.GuiGraphics;
+//?} else {
+/*import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.gui.GuiComponent;*/
+//?}
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.Component;
+import com.roguezyvorix.joinify.ui.render.Draw;
 import org.lwjgl.glfw.GLFW;
 
 import java.io.InputStream;
@@ -61,7 +68,7 @@ public class JoinifyTitleHostModalScreen extends Screen {
     }
 
     public JoinifyTitleHostModalScreen(Screen parent) {
-        super(Component.translatable("joinify.title_host.title"));
+        super(JoinifyTexts.tr("joinify.title_host.title"));
         this.parent = parent;
     }
 
@@ -78,8 +85,12 @@ public class JoinifyTitleHostModalScreen extends Screen {
         try {
             Minecraft mc = Minecraft.getInstance();
             var source = mc.getLevelSource();
+            //? if <=1.18.2 {
+            /*List<LevelSummary> summaries = source.getLevelList();*/
+            //?} else {
             var candidates = source.findLevelCandidates();
             List<LevelSummary> summaries = source.loadLevelSummaries(candidates).join();
+            //?}
             for (LevelSummary s : summaries) {
                 String id = s.getLevelId();
                 String name = s.getLevelName();
@@ -93,7 +104,7 @@ public class JoinifyTitleHostModalScreen extends Screen {
                 selectedWorld = 0;
             }
         } catch (Exception e) {
-            status = Component.translatable("joinify.title_host.load_failed").getString();
+            status = JoinifyTexts.tr("joinify.title_host.load_failed").getString();
             statusError = true;
         }
         loadingWorlds = false;
@@ -120,7 +131,11 @@ public class JoinifyTitleHostModalScreen extends Screen {
             Path iconPath = null;
             try {
                 // LevelSummary.getIcon() (path/icon.png for this world) across supported versions.
+                //? if <=1.18.2 {
+                /*iconPath = summary.getIcon().toPath();*/
+                //?} else {
                 iconPath = summary.getIcon();
+                //?}
             } catch (Throwable ignored) {
             }
 
@@ -146,6 +161,12 @@ public class JoinifyTitleHostModalScreen extends Screen {
                 mc.getTextureManager().register(id, tex);
                 iconTextures.put(levelId, id);
                 return id;
+                //?} else if <=1.18.2 {
+                /*ResourceLocation id = new ResourceLocation(Joinify.MOD_ID, "worldicons/" + safe);
+                DynamicTexture tex = new DynamicTexture(img);
+                mc.getTextureManager().register(id, tex);
+                iconTextures.put(levelId, id);
+                return id;*/
                 //?} else {
                 /*ResourceLocation id = ResourceLocation.tryBuild(Joinify.MOD_ID, "worldicons/" + safe);
                 if (id == null) {
@@ -171,17 +192,26 @@ public class JoinifyTitleHostModalScreen extends Screen {
     //? if >=1.21.1 {
     @Override
     public void renderBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        guiGraphics.fill(0, 0, this.width, this.height, 0x88000000);
+        Draw.fill(guiGraphics, 0, 0, this.width, this.height, 0x88000000);
     }
-    //?} else {
+    //?} else if >=1.20.1 {
     /*@Override
     public void renderBackground(GuiGraphics guiGraphics) {
-        guiGraphics.fill(0, 0, this.width, this.height, 0x88000000);
+        Draw.fill(guiGraphics, 0, 0, this.width, this.height, 0x88000000);
+    }*/
+    //?} else {
+    /*@Override
+    public void renderBackground(PoseStack guiGraphics) {
+        Draw.fill(guiGraphics, 0, 0, this.width, this.height, 0x88000000);
     }*/
     //?}
 
     @Override
+    //? if >=1.20.1 {
     public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
+    //?} else {
+    /*public void render(PoseStack g, int mouseX, int mouseY, float delta) {*/
+    //?}
         // 1) dark background (no blur)
         //? if >=1.21.1 {
         this.renderBackground(g, mouseX, mouseY, delta);
@@ -208,20 +238,24 @@ public class JoinifyTitleHostModalScreen extends Screen {
         }
     }
 
+    //? if >=1.20.1 {
     private void renderStep1(GuiGraphics g, int mouseX, int mouseY, int x, int y, int modalW, int modalH) {
-        g.drawString(this.font, Component.translatable("joinify.title_host.select_world_title"), x + 10, y + 10, 0xFF2DD4A8, true);
-        g.drawString(this.font, Component.translatable("joinify.title_host.step1_sub"), x + 10, y + 22, 0xFF9AA7B2, true);
+    //?} else {
+    /*private void renderStep1(PoseStack g, int mouseX, int mouseY, int x, int y, int modalW, int modalH) {*/
+    //?}
+        Draw.drawString(g, this.font, JoinifyTexts.tr("joinify.title_host.select_world_title"), x + 10, y + 10, 0xFF2DD4A8, true);
+        Draw.drawString(g, this.font, JoinifyTexts.tr("joinify.title_host.step1_sub"), x + 10, y + 22, 0xFF9AA7B2, true);
 
         int listTop = y + 38;
         int listBottom = y + modalH - 34;
         int listH = listBottom - listTop;
-        g.fill(x + 10, listTop, x + modalW - 10, listBottom, 0xFF0D1117);
+        Draw.fill(g, x + 10, listTop, x + modalW - 10, listBottom, 0xFF0D1117);
         drawBorder(g, x + 10, listTop, modalW - 20, listH, 0xFF2A3440);
 
         if (loadingWorlds) {
-            g.drawString(this.font, Component.translatable("joinify.title_host.loading"), x + 16, listTop + 10, 0xFF9AA7B2, true);
+            Draw.drawString(g, this.font, JoinifyTexts.tr("joinify.title_host.loading"), x + 16, listTop + 10, 0xFF9AA7B2, true);
         } else if (worlds.isEmpty()) {
-            g.drawString(this.font, Component.translatable("joinify.title_host.no_worlds"), x + 16, listTop + 10, 0xFF9AA7B2, true);
+            Draw.drawString(g, this.font, JoinifyTexts.tr("joinify.title_host.no_worlds"), x + 16, listTop + 10, 0xFF9AA7B2, true);
         } else {
             int rowY = listTop + 4 - scroll;
             for (int i = 0; i < worlds.size(); i++) {
@@ -231,8 +265,8 @@ public class JoinifyTitleHostModalScreen extends Screen {
                 boolean selected = i == selectedWorld;
                 boolean hover = mouseX >= x + 12 && mouseX < x + modalW - 12 && mouseY >= rowY && mouseY < rowY + ROW_H - 2;
                 int bg = selected ? 0xFF1F3A3A : (hover ? 0xFF1F2D36 : 0x00000000);
-                if (bg != 0) g.fill(x + 12, rowY, x + modalW - 12, rowY + ROW_H - 2, bg);
-                if (selected) g.fill(x + 12, rowY, x + 14, rowY + ROW_H - 2, 0xFF2DD4A8);
+                if (bg != 0) Draw.fill(g, x + 12, rowY, x + modalW - 12, rowY + ROW_H - 2, bg);
+                if (selected) Draw.fill(g, x + 12, rowY, x + 14, rowY + ROW_H - 2, 0xFF2DD4A8);
 
                 int iconX = x + 18;
                 int iconY = rowY + (ROW_H - 2 - ICON_SIZE) / 2;
@@ -241,63 +275,75 @@ public class JoinifyTitleHostModalScreen extends Screen {
                 int textX = iconX + ICON_SIZE + 8;
                 int nameY = rowY + 4;
                 int subY = rowY + 16;
-                g.drawString(this.font, trim(w.name, modalW - (textX - x) - 18), textX, nameY, 0xFFFFFFFF, true);
+                Draw.drawString(g, this.font, trim(w.name, modalW - (textX - x) - 18), textX, nameY, 0xFFFFFFFF, true);
                 String sub = w.id + (w.modeLabel == null || w.modeLabel.isBlank() ? "" : " • " + w.modeLabel);
-                g.drawString(this.font, trim(sub, modalW - (textX - x) - 18), textX, subY, 0xFFAAAAAA, true);
+                Draw.drawString(g, this.font, trim(sub, modalW - (textX - x) - 18), textX, subY, 0xFFAAAAAA, true);
 
                 rowY += ROW_H;
             }
         }
 
         if (status != null && !status.isEmpty()) {
-            g.drawString(this.font, trim(status, modalW - 24), x + 10, y + modalH - 30, statusError ? 0xFFFF6B6B : 0xFF9AA7B2, true);
+            Draw.drawString(g, this.font, trim(status, modalW - 24), x + 10, y + modalH - 30, statusError ? 0xFFFF6B6B : 0xFF9AA7B2, true);
         }
 
         int btnY = y + modalH - 24;
-        drawButton(g, mouseX, mouseY, x + 10, btnY, 80, 18, Component.translatable("joinify.ui.cancel"), false);
-        drawButton(g, mouseX, mouseY, x + modalW - 10 - 80, btnY, 80, 18, Component.translatable("joinify.title_host.next"), false);
+        drawButton(g, mouseX, mouseY, x + 10, btnY, 80, 18, JoinifyTexts.tr("joinify.ui.cancel"), false);
+        drawButton(g, mouseX, mouseY, x + modalW - 10 - 80, btnY, 80, 18, JoinifyTexts.tr("joinify.title_host.next"), false);
     }
 
+    //? if >=1.20.1 {
     private void renderStep2(GuiGraphics g, int mouseX, int mouseY, int x, int y, int modalW, int modalH) {
-        g.drawString(this.font, Component.translatable("joinify.title_host.settings_title"), x + 10, y + 10, 0xFF2DD4A8, true);
+    //?} else {
+    /*private void renderStep2(PoseStack g, int mouseX, int mouseY, int x, int y, int modalW, int modalH) {*/
+    //?}
+        Draw.drawString(g, this.font, JoinifyTexts.tr("joinify.title_host.settings_title"), x + 10, y + 10, 0xFF2DD4A8, true);
         String selectedName = (selectedWorld >= 0 && selectedWorld < worlds.size()) ? worlds.get(selectedWorld).name : "";
-        g.drawString(this.font, trim(selectedName, modalW - 20), x + 10, y + 22, 0xFF9AA7B2, true);
+        Draw.drawString(g, this.font, trim(selectedName, modalW - 20), x + 10, y + 22, 0xFF9AA7B2, true);
 
         int rowY = y + 42;
         int labelX = x + 12;
         int valueX = x + 118;
         int valueW = modalW - (valueX - x) - 12;
 
-        g.drawString(this.font, Component.translatable("joinify.ui.host_world.game_mode"), labelX, rowY + 5, 0xFF9AA7B2, true);
-        drawButton(g, mouseX, mouseY, valueX, rowY, valueW, 18, Component.translatable(gameModeKey(hostGameModeIndex)), false);
+        Draw.drawString(g, this.font, JoinifyTexts.tr("joinify.ui.host_world.game_mode"), labelX, rowY + 5, 0xFF9AA7B2, true);
+        drawButton(g, mouseX, mouseY, valueX, rowY, valueW, 18, JoinifyTexts.tr(gameModeKey(hostGameModeIndex)), false);
         rowY += 24;
-        g.drawString(this.font, Component.translatable("joinify.ui.host_world.allow_cheats"), labelX, rowY + 5, 0xFF9AA7B2, true);
-        drawButton(g, mouseX, mouseY, valueX, rowY, valueW, 18, hostAllowCheats ? Component.translatable("joinify.ui.on") : Component.translatable("joinify.ui.off"), false);
+        Draw.drawString(g, this.font, JoinifyTexts.tr("joinify.ui.host_world.allow_cheats"), labelX, rowY + 5, 0xFF9AA7B2, true);
+        drawButton(g, mouseX, mouseY, valueX, rowY, valueW, 18, hostAllowCheats ? JoinifyTexts.tr("joinify.ui.on") : JoinifyTexts.tr("joinify.ui.off"), false);
         rowY += 24;
-        g.drawString(this.font, Component.translatable("joinify.ui.host_world.online_mode"), labelX, rowY + 5, 0xFF9AA7B2, true);
-        drawButton(g, mouseX, mouseY, valueX, rowY, valueW, 18, hostOnlineMode ? Component.translatable("joinify.ui.online_mode.premium") : Component.translatable("joinify.ui.online_mode.offline"), false);
+        Draw.drawString(g, this.font, JoinifyTexts.tr("joinify.ui.host_world.online_mode"), labelX, rowY + 5, 0xFF9AA7B2, true);
+        drawButton(g, mouseX, mouseY, valueX, rowY, valueW, 18, hostOnlineMode ? JoinifyTexts.tr("joinify.ui.online_mode.premium") : JoinifyTexts.tr("joinify.ui.online_mode.offline"), false);
         rowY += 24;
-        g.drawString(this.font, Component.translatable("joinify.ui.host_world.port"), labelX, rowY + 5, 0xFF9AA7B2, true);
+        Draw.drawString(g, this.font, JoinifyTexts.tr("joinify.ui.host_world.port"), labelX, rowY + 5, 0xFF9AA7B2, true);
         drawInput(g, valueX, rowY, valueW, 18, hostPort, portFocused);
 
         if (status != null && !status.isEmpty()) {
-            g.drawString(this.font, trim(status, modalW - 24), x + 10, y + modalH - 42, statusError ? 0xFFFF6B6B : 0xFF9AA7B2, true);
+            Draw.drawString(g, this.font, trim(status, modalW - 24), x + 10, y + modalH - 42, statusError ? 0xFFFF6B6B : 0xFF9AA7B2, true);
         }
 
         int btnY = y + modalH - 28;
-        drawButton(g, mouseX, mouseY, x + 10, btnY, 80, 18, Component.translatable("joinify.title_host.back"), false);
-        drawButton(g, mouseX, mouseY, x + modalW - 10 - 100, btnY, 100, 18, Component.translatable("joinify.title_host.host_world"), false);
+        drawButton(g, mouseX, mouseY, x + 10, btnY, 80, 18, JoinifyTexts.tr("joinify.title_host.back"), false);
+        drawButton(g, mouseX, mouseY, x + modalW - 10 - 100, btnY, 100, 18, JoinifyTexts.tr("joinify.title_host.host_world"), false);
     }
 
+    //? if >=1.20.1 {
     private void drawWorldIcon(GuiGraphics g, WorldEntry w, int x, int y, int size) {
+    //?} else {
+    /*private void drawWorldIcon(PoseStack g, WorldEntry w, int x, int y, int size) {*/
+    //?}
         Object iconId = w.iconId;
         if (iconId != null) {
             //? if >=1.21.9 {
             Identifier tex = (Identifier) iconId;
             g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, tex, x, y, 0.0f, 0.0f, size, size, 64, 64, 64, 64);
-            //?} else {
+            //?} else if >=1.20.1 {
             /*ResourceLocation tex = (ResourceLocation) iconId;
             g.blit(tex, x, y, size, size, 0.0f, 0.0f, 64, 64, 64, 64);*/
+            //?} else {
+            /*ResourceLocation tex = (ResourceLocation) iconId;
+            com.mojang.blaze3d.systems.RenderSystem.setShaderTexture(0, tex);
+            GuiComponent.blit(g, x, y, 0, 0, size, size, 64, 64);*/
             //?}
             return;
         }
@@ -305,11 +351,15 @@ public class JoinifyTitleHostModalScreen extends Screen {
         //? if >=1.21.9 {
         Identifier def = Identifier.withDefaultNamespace("textures/misc/unknown_server.png");
         g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, def, x, y, 0.0f, 0.0f, size, size, 64, 64, 64, 64);
-        //?} else {
+        //?} else if >=1.20.1 {
         /*ResourceLocation def = ResourceLocation.tryBuild("minecraft", "textures/misc/unknown_server.png");
         if (def != null) {
             g.blit(def, x, y, size, size, 0.0f, 0.0f, 64, 64, 64, 64);
         }*/
+        //?} else {
+        /*ResourceLocation def = new ResourceLocation("minecraft", "textures/misc/unknown_server.png");
+        com.mojang.blaze3d.systems.RenderSystem.setShaderTexture(0, def);
+        GuiComponent.blit(g, x, y, 0, 0, size, size, 64, 64);*/
         //?}
     }
 
@@ -415,7 +465,7 @@ public class JoinifyTitleHostModalScreen extends Screen {
         if (isHover(mx, my, x + 10, btnY, 80, 18)) { onClose(); return true; }
         if (isHover(mx, my, x + modalW - 10 - 80, btnY, 80, 18)) {
             if (selectedWorld < 0 || selectedWorld >= worlds.size()) {
-                status = Component.translatable("joinify.title_host.select_world").getString();
+                status = JoinifyTexts.tr("joinify.title_host.select_world").getString();
                 statusError = true;
                 return true;
             }
@@ -454,7 +504,7 @@ public class JoinifyTitleHostModalScreen extends Screen {
 
     private void hostSelectedWorld() {
         if (selectedWorld < 0 || selectedWorld >= worlds.size()) {
-            status = Component.translatable("joinify.title_host.select_world").getString();
+            status = JoinifyTexts.tr("joinify.title_host.select_world").getString();
             statusError = true;
             return;
         }
@@ -462,12 +512,12 @@ public class JoinifyTitleHostModalScreen extends Screen {
         try {
             portNum = Integer.parseInt(hostPort == null ? "" : hostPort.trim());
         } catch (NumberFormatException e) {
-            status = Component.translatable("joinify.status.host_port_invalid").getString();
+            status = JoinifyTexts.tr("joinify.status.host_port_invalid").getString();
             statusError = true;
             return;
         }
         if (portNum < 1024 || portNum > 65535) {
-            status = Component.translatable("joinify.status.host_port_range").getString();
+            status = JoinifyTexts.tr("joinify.status.host_port_range").getString();
             statusError = true;
             return;
         }
@@ -479,12 +529,14 @@ public class JoinifyTitleHostModalScreen extends Screen {
         try {
             //? if >=1.21.1 {
             mc.createWorldOpenFlows().openWorld(entry.id, () -> mc.setScreen(this));
+            //?} else if <=1.18.2 {
+            /*mc.loadLevel(entry.id);*/
             //?} else {
             /*mc.createWorldOpenFlows().loadLevel(this, entry.id);*/
             //?}
         } catch (Exception e) {
             JoinifyAutoHost.clear();
-            status = Component.translatable("joinify.title_host.open_failed", String.valueOf(e.getMessage())).getString();
+            status = JoinifyTexts.tr("joinify.title_host.open_failed", String.valueOf(e.getMessage())).getString();
             statusError = true;
         }
     }
@@ -511,37 +563,53 @@ public class JoinifyTitleHostModalScreen extends Screen {
         return false;
     }
 
+    //? if >=1.20.1 {
     private void drawPanel(GuiGraphics g, int x, int y, int w, int h) {
-        g.fill(x, y, x + w, y + h, 0xF0141A20);
-        g.fill(x, y, x + w, y + 1, 0xFF2DD4A8);
-        g.fill(x, y + h - 1, x + w, y + h, 0xFF2DD4A8);
-        g.fill(x, y, x + 1, y + h, 0xFF2DD4A8);
-        g.fill(x + w - 1, y, x + w, y + h, 0xFF2DD4A8);
+    //?} else {
+    /*private void drawPanel(PoseStack g, int x, int y, int w, int h) {*/
+    //?}
+        Draw.fill(g, x, y, x + w, y + h, 0xF0141A20);
+        Draw.fill(g, x, y, x + w, y + 1, 0xFF2DD4A8);
+        Draw.fill(g, x, y + h - 1, x + w, y + h, 0xFF2DD4A8);
+        Draw.fill(g, x, y, x + 1, y + h, 0xFF2DD4A8);
+        Draw.fill(g, x + w - 1, y, x + w, y + h, 0xFF2DD4A8);
     }
 
+    //? if >=1.20.1 {
     private void drawBorder(GuiGraphics g, int x, int y, int w, int h, int color) {
-        g.fill(x, y, x + w, y + 1, color);
-        g.fill(x, y + h - 1, x + w, y + h, color);
-        g.fill(x, y, x + 1, y + h, color);
-        g.fill(x + w - 1, y, x + w, y + h, color);
+    //?} else {
+    /*private void drawBorder(PoseStack g, int x, int y, int w, int h, int color) {*/
+    //?}
+        Draw.fill(g, x, y, x + w, y + 1, color);
+        Draw.fill(g, x, y + h - 1, x + w, y + h, color);
+        Draw.fill(g, x, y, x + 1, y + h, color);
+        Draw.fill(g, x + w - 1, y, x + w, y + h, color);
     }
 
+    //? if >=1.20.1 {
     private void drawButton(GuiGraphics g, int mouseX, int mouseY, int x, int y, int w, int h, Component label, boolean active) {
+    //?} else {
+    /*private void drawButton(PoseStack g, int mouseX, int mouseY, int x, int y, int w, int h, Component label, boolean active) {*/
+    //?}
         boolean hover = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
         int bg = active ? 0xFF1E3A3A : (hover ? 0xFF2C3E4A : 0xFF22303A);
-        g.fill(x, y, x + w, y + h, bg);
+        Draw.fill(g, x, y, x + w, y + h, bg);
         drawBorder(g, x, y, w, h, active ? 0xFF2DD4A8 : 0xFF3A4552);
         int tw = this.font.width(label);
-        g.drawString(this.font, label, x + (w - tw) / 2, y + (h - 8) / 2, hover ? 0xFF2DD4A8 : 0xFFE6EDF3, true);
+        Draw.drawString(g, this.font, label, x + (w - tw) / 2, y + (h - 8) / 2, hover ? 0xFF2DD4A8 : 0xFFE6EDF3, true);
     }
 
+    //? if >=1.20.1 {
     private void drawInput(GuiGraphics g, int x, int y, int w, int h, String value, boolean focused) {
+    //?} else {
+    /*private void drawInput(PoseStack g, int x, int y, int w, int h, String value, boolean focused) {*/
+    //?}
         int border = focused ? 0xFF2DD4A8 : 0xFF3A4552;
-        g.fill(x, y, x + w, y + h, 0xFF0D1117);
+        Draw.fill(g, x, y, x + w, y + h, 0xFF0D1117);
         drawBorder(g, x, y, w, h, border);
         String shown = value == null ? "" : value;
         if (focused && System.currentTimeMillis() / 500 % 2 == 0) shown = shown + "_";
-        g.drawString(this.font, trim(shown, w - 8), x + 4, y + (h - 8) / 2, 0xFFE6EDF3, true);
+        Draw.drawString(g, this.font, trim(shown, w - 8), x + 4, y + (h - 8) / 2, 0xFFE6EDF3, true);
     }
 
     private String trim(String text, int maxWidth) {

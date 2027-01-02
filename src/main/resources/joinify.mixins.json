@@ -2,6 +2,7 @@
   "required": true,
   "package": "com.roguezyvorix.joinify.mixin",
   "compatibilityLevel": "${java}",
+  "refmap": "joinify.refmap.json",
   "client": [
     "client.AbstractClientPlayerMixin",
     "client.PauseScreenMixin",
@@ -9,5 +10,6 @@
   ],
   "injectors": {
     "defaultRequire": 1
-  }
+  },
+  "minVersion": "0.8"
 }

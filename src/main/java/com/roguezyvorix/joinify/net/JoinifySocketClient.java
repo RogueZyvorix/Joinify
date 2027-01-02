@@ -1,5 +1,6 @@
 package com.roguezyvorix.joinify.net;
 
+import com.roguezyvorix.joinify.ui.JoinifyTexts;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -62,7 +63,7 @@ public final class JoinifySocketClient {
     private static volatile WebSocket webSocket;
     private static volatile boolean connecting = false;
     private static volatile boolean authenticated = false;
-    private static volatile Component statusMessage = Component.translatable("joinify.status.disconnected");
+    private static volatile Component statusMessage = JoinifyTexts.tr("joinify.status.disconnected");
 
     public static final long INVITE_EXPIRE_MS = 30000L;
 
@@ -87,7 +88,7 @@ public final class JoinifySocketClient {
 
     public static synchronized void connectIfNeeded() {
         if (AuthManager.getStatus() != AuthManager.Status.AUTHENTICATED) {
-            statusMessage = Component.translatable("joinify.status.waiting_auth");
+            statusMessage = JoinifyTexts.tr("joinify.status.waiting_auth");
             return;
         }
         WebSocket ws = webSocket;
@@ -101,7 +102,7 @@ public final class JoinifySocketClient {
             return;
         }
         connecting = true;
-        statusMessage = Component.translatable("joinify.status.connecting_server");
+        statusMessage = JoinifyTexts.tr("joinify.status.connecting_server");
         try {
             HTTP_CLIENT.newWebSocketBuilder()
                     .connectTimeout(Duration.ofSeconds(5))
@@ -109,20 +110,20 @@ public final class JoinifySocketClient {
                     .whenComplete((socket, err) -> {
                         connecting = false;
                         if (err != null) {
-                            statusMessage = Component.translatable("joinify.status.connect_failed", safeMessage(err.getMessage()));
+                            statusMessage = JoinifyTexts.tr("joinify.status.connect_failed", safeMessage(err.getMessage()));
                             Joinify.LOGGER.warn("Joinify WS connect failed: {}", err.toString());
                             webSocket = null;
                             authenticated = false;
                         } else {
                             webSocket = socket;
-                            statusMessage = Component.translatable("joinify.status.connected_authenticating");
+                            statusMessage = JoinifyTexts.tr("joinify.status.connected_authenticating");
                             Joinify.LOGGER.info("Joinify WS connected");
                             sendAuth();
                         }
                     });
         } catch (Exception e) {
             connecting = false;
-            statusMessage = Component.translatable("joinify.status.connect_failed", safeMessage(e.getMessage()));
+            statusMessage = JoinifyTexts.tr("joinify.status.connect_failed", safeMessage(e.getMessage()));
             Joinify.LOGGER.warn("Joinify WS connect error: {}", e.toString());
         }
     }
@@ -138,13 +139,52 @@ public final class JoinifySocketClient {
     }
 
     public static boolean sendUpdateSkin(String skinBase64, String skinModel) {
+        return sendUpdateSkin("", "", skinBase64, skinModel);
+    }
+
+    public static boolean sendUpdateSkin(String id, String name, String skinBase64, String skinModel) {
         if (!ensureConnected()) {
             return false;
         }
         JsonObject obj = new JsonObject();
         obj.addProperty("type", "update_skin");
+        if (id != null && !id.isBlank()) obj.addProperty("id", id.trim());
+        if (name != null && !name.isBlank()) obj.addProperty("name", name.trim());
+        if (skinBase64 != null && !skinBase64.isEmpty()) obj.addProperty("skinBase64", skinBase64);
+        obj.addProperty("skinModel", "slim".equalsIgnoreCase(skinModel) ? "slim" : "default");
+        send(obj.toString());
+        return true;
+    }
+
+    public static boolean sendWardrobeAdd(String id, String name, String skinBase64, String skinModel) {
+        if (!ensureConnected()) return false;
+        JsonObject obj = new JsonObject();
+        obj.addProperty("type", "wardrobe_add");
+        if (id != null && !id.isBlank()) obj.addProperty("id", id.trim());
+        obj.addProperty("name", name == null ? "Skin" : name.trim());
         obj.addProperty("skinBase64", skinBase64);
         obj.addProperty("skinModel", "slim".equalsIgnoreCase(skinModel) ? "slim" : "default");
+        send(obj.toString());
+        return true;
+    }
+
+    public static boolean sendWardrobeRename(String id, String name) {
+        if (!ensureConnected()) return false;
+        if (id == null || id.isBlank()) return false;
+        JsonObject obj = new JsonObject();
+        obj.addProperty("type", "wardrobe_rename");
+        obj.addProperty("id", id.trim());
+        obj.addProperty("name", name == null ? "" : name.trim());
+        send(obj.toString());
+        return true;
+    }
+
+    public static boolean sendWardrobeDelete(String id) {
+        if (!ensureConnected()) return false;
+        if (id == null || id.isBlank()) return false;
+        JsonObject obj = new JsonObject();
+        obj.addProperty("type", "wardrobe_delete");
+        obj.addProperty("id", id.trim());
         send(obj.toString());
         return true;
     }
@@ -164,8 +204,14 @@ public final class JoinifySocketClient {
 
     public static void requestRefresh() {
         if (!ensureConnected()) return;
-        send("{\"type\":\"refresh\"}");
-        statusMessage = Component.translatable("joinify.status.refresh_requested");
+        JsonObject obj = new JsonObject();
+        obj.addProperty("type", "refresh");
+        obj.addProperty("username", AuthManager.getUsername());
+        obj.addProperty("uuid", AuthManager.getUuid());
+        obj.addProperty("provider", AuthManager.getProvider());
+        obj.addProperty("accessToken", AuthManager.getAccessToken());
+        send(obj.toString());
+        statusMessage = JoinifyTexts.tr("joinify.status.refresh_requested");
     }
 
     public static void sendAddFriend(String targetUsername) {
@@ -191,6 +237,17 @@ public final class JoinifySocketClient {
         obj.addProperty("type", "chat");
         obj.addProperty("toUsername", toUsername);
         obj.addProperty("message", message);
+        send(obj.toString());
+    }
+
+    public static void sendGetChatHistory(String withUsername) {
+        if (withUsername == null || withUsername.isBlank()) {
+            return;
+        }
+        if (!ensureConnected()) return;
+        JsonObject obj = new JsonObject();
+        obj.addProperty("type", "get_chat_history");
+        obj.addProperty("withUsername", withUsername.trim());
         send(obj.toString());
     }
 
@@ -243,12 +300,12 @@ public final class JoinifySocketClient {
     private static boolean ensureConnected() {
         WebSocket ws = webSocket;
         if (ws == null || ws.isOutputClosed()) {
-            statusMessage = Component.translatable("joinify.status.disconnected");
+            statusMessage = JoinifyTexts.tr("joinify.status.disconnected");
             connectIfNeeded();
             return false;
         }
         if (!authenticated) {
-            statusMessage = Component.translatable("joinify.status.waiting_server_auth");
+            statusMessage = JoinifyTexts.tr("joinify.status.waiting_server_auth");
             return false;
         }
         return true;
@@ -365,25 +422,27 @@ public final class JoinifySocketClient {
         switch (type) {
             case "auth_ok" -> {
                 authenticated = true;
-                statusMessage = Component.translatable("joinify.status.connected_as", getString(obj, "username"));
+                statusMessage = JoinifyTexts.tr("joinify.status.connected_as", getString(obj, "username"));
             }
             case "sync" -> {
                 authenticated = true;
                 applySync(obj);
-                statusMessage = Component.translatable("joinify.status.sync_success");
+                statusMessage = JoinifyTexts.tr("joinify.status.sync_success");
             }
             case "chat" -> handleChatMessage(obj);
+            case "chat_history" -> handleChatHistory(obj);
+            case "wardrobe_sync" -> handleWardrobeSync(obj);
             case "skin_data" -> handleSkinMessage(obj);
             case "peer_skin_updated" -> handleSkinMessage(obj);
             case "invite" -> handleInviteMessage(obj, false);
             case "ws_host_invite" -> handleInviteMessage(obj, true);
             case "friend_request" -> {
                 String from = getString(obj, "fromUsername");
-                statusMessage = Component.translatable("joinify.status.friend_request_from", from);
+                statusMessage = JoinifyTexts.tr("joinify.status.friend_request_from", from);
                 JoinifyToastManager.showFriendRequest(from);
             }
-            case "info" -> statusMessage = Component.literal(getString(obj, "message"));
-            case "error" -> statusMessage = Component.translatable("joinify.status.error_prefix", getString(obj, "message"));
+            case "info" -> statusMessage = JoinifyTexts.literal(getString(obj, "message"));
+            case "error" -> statusMessage = JoinifyTexts.tr("joinify.status.error_prefix", getString(obj, "message"));
             case "pong" -> {
             }
             default -> {
@@ -426,7 +485,56 @@ public final class JoinifySocketClient {
         for (FriendEntry entry : friends) {
             if (!entry.getName().equalsIgnoreCase(selfName)) {
                 sendGetSkin(entry.getName());
+                sendGetChatHistory(entry.getName());
             }
+        }
+    }
+
+    private static void handleWardrobeSync(JsonObject obj) {
+        try {
+            JsonArray arr = obj.has("skins") && obj.get("skins").isJsonArray() ? obj.getAsJsonArray("skins") : new JsonArray();
+            java.util.List<com.roguezyvorix.joinify.skin.JoinifySkinLibrary.SkinEntry> skins = new java.util.ArrayList<>();
+            for (JsonElement el : arr) {
+                if (!el.isJsonObject()) continue;
+                JsonObject s = el.getAsJsonObject();
+                String id = getString(s, "id");
+                String name = getString(s, "name");
+                String model = getString(s, "skinModel");
+                String base64 = getString(s, "skinBase64");
+                if (id.isEmpty() || base64.isEmpty()) continue;
+                com.roguezyvorix.joinify.skin.JoinifySkinLibrary.SkinEntry e = new com.roguezyvorix.joinify.skin.JoinifySkinLibrary.SkinEntry();
+                e.id = id;
+                e.name = name == null || name.isEmpty() ? "Skin" : name;
+                e.model = "slim".equalsIgnoreCase(model) ? "slim" : "default";
+                e.fileName = base64; // carrier for replaceFromServer
+                skins.add(e);
+            }
+            String activeId = getString(obj, "activeSkinId");
+            // Preserve local wardrobe/selection when server has no wardrobe data,
+            // and preserve local active selection when server omits activeSkinId.
+            if (!skins.isEmpty()) {
+                String effectiveActive = (activeId == null || activeId.isBlank())
+                        ? com.roguezyvorix.joinify.skin.JoinifySkinLibrary.getActiveSkinId()
+                        : activeId;
+                com.roguezyvorix.joinify.skin.JoinifySkinLibrary.replaceFromServer(skins, effectiveActive);
+            } else if (activeId != null && !activeId.isBlank()) {
+                com.roguezyvorix.joinify.skin.JoinifySkinLibrary.setActiveSkinIdAndSave(activeId);
+            }
+
+            // Apply active skin locally for current user (local selection is authoritative on startup).
+            String me = AuthManager.getUsername();
+            com.roguezyvorix.joinify.skin.JoinifySkinLibrary.SkinEntry active = com.roguezyvorix.joinify.skin.JoinifySkinLibrary.getActiveSkin();
+            if (me != null && !me.isBlank() && active != null) {
+                java.io.File file = com.roguezyvorix.joinify.skin.JoinifySkinLibrary.resolveFile(active);
+                if (file != null && file.isFile()) {
+                    JoinifySkinManager.ValidationResult vr = JoinifySkinManager.validateAndEncodeFile(file);
+                    if (vr.valid) {
+                        JoinifySkinManager.applySkin(me, vr.base64, active.safeModel());
+                    }
+                }
+            }
+        } catch (Exception e) {
+            Joinify.LOGGER.warn("Joinify: gagal memproses wardrobe_sync ({})", e.toString());
         }
     }
 
@@ -457,6 +565,61 @@ public final class JoinifySocketClient {
         }
     }
 
+    private static void handleChatHistory(JsonObject obj) {
+        String withUsername = getString(obj, "withUsername");
+        if (withUsername.isEmpty()) {
+            return;
+        }
+        JsonArray arr = obj.has("messages") && obj.get("messages").isJsonArray() ? obj.getAsJsonArray("messages") : new JsonArray();
+        List<ChatMessage> loaded = new ArrayList<>();
+        for (JsonElement el : arr) {
+            if (!el.isJsonObject()) continue;
+            JsonObject m = el.getAsJsonObject();
+            String from = getString(m, "from");
+            String to = getString(m, "to");
+            String text = getString(m, "text");
+            long ts = m.has("ts") ? m.get("ts").getAsLong() : 0L;
+            if (from.isEmpty() || to.isEmpty()) continue;
+            loaded.add(new ChatMessage(from, to, text, ts));
+        }
+
+        String key = normalizeKey(withUsername);
+        synchronized (chats) {
+            List<ChatMessage> existing = chats.get(key);
+            if (existing == null || existing.isEmpty()) {
+                chats.put(key, loaded);
+                return;
+            }
+            // Merge without duplication (preserve any live messages not in history yet).
+            List<ChatMessage> merged = new ArrayList<>(loaded);
+            for (ChatMessage msg : existing) {
+                boolean dup = false;
+                for (ChatMessage h : loaded) {
+                    if (sameChatMessage(msg, h)) {
+                        dup = true;
+                        break;
+                    }
+                }
+                if (!dup) {
+                    merged.add(msg);
+                }
+            }
+            merged.sort((a, b) -> Long.compare(a.ts, b.ts));
+            if (merged.size() > 200) {
+                merged = new ArrayList<>(merged.subList(merged.size() - 200, merged.size()));
+            }
+            chats.put(key, merged);
+        }
+    }
+
+    private static boolean sameChatMessage(ChatMessage a, ChatMessage b) {
+        if (a == null || b == null) return false;
+        if (a.ts != b.ts) return false;
+        if (!normalizeKey(a.from).equals(normalizeKey(b.from))) return false;
+        if (!normalizeKey(a.to).equals(normalizeKey(b.to))) return false;
+        return String.valueOf(a.text).equals(String.valueOf(b.text));
+    }
+
     private static void handleChatMessage(JsonObject obj) {
         String from = getString(obj, "fromUsername");
         String to = getString(obj, "toUsername");
@@ -469,12 +632,22 @@ public final class JoinifySocketClient {
         String key = normalizeKey(peer);
         synchronized (chats) {
             List<ChatMessage> list = chats.computeIfAbsent(key, k -> new ArrayList<>());
-            list.add(new ChatMessage(from, to, message, ts));
-            if (list.size() > 50) {
-                chats.put(key, new ArrayList<>(list.subList(list.size() - 50, list.size())));
+            ChatMessage incoming = new ChatMessage(from, to, message, ts);
+            boolean dup = false;
+            for (int i = Math.max(0, list.size() - 20); i < list.size(); i++) {
+                if (sameChatMessage(list.get(i), incoming)) {
+                    dup = true;
+                    break;
+                }
+            }
+            if (!dup) {
+                list.add(incoming);
+            }
+            if (list.size() > 200) {
+                chats.put(key, new ArrayList<>(list.subList(list.size() - 200, list.size())));
             }
         }
-        statusMessage = Component.translatable("joinify.status.chat_from", from);
+        statusMessage = JoinifyTexts.tr("joinify.status.chat_from", from);
         if (!from.equalsIgnoreCase(me)) {
             JoinifyToastManager.showChat(from, message);
         }
@@ -489,12 +662,12 @@ public final class JoinifySocketClient {
         long ts = obj.has("ts") ? obj.get("ts").getAsLong() : System.currentTimeMillis();
         lastInvite = new InviteNotification(from, serverAddress, ts, tunnel);
         inviteReceivedAt = System.currentTimeMillis();
-        statusMessage = Component.translatable("joinify.ui.invite_from", from);
+        statusMessage = JoinifyTexts.tr("joinify.ui.invite_from", from);
         JoinifyToastManager.showInvite(from, tunnel, serverAddress);
 
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null) {
-            mc.player.displayClientMessage(Component.translatable("joinify.toast.invite.chat", from), false);
+            mc.player.displayClientMessage(JoinifyTexts.tr("joinify.toast.invite.chat", from), false);
         }
     }
 
@@ -555,7 +728,7 @@ public final class JoinifySocketClient {
                 if (JoinifySocketClient.webSocket == webSocket) {
                     JoinifySocketClient.webSocket = null;
                 }
-                statusMessage = Component.translatable("joinify.status.disconnected_ws");
+                statusMessage = JoinifyTexts.tr("joinify.status.disconnected_ws");
             });
             Joinify.LOGGER.warn("Joinify WS closed: {} {}", statusCode, reason);
             return CompletableFuture.completedFuture(null);
@@ -569,7 +742,7 @@ public final class JoinifySocketClient {
                 if (JoinifySocketClient.webSocket == webSocket) {
                     JoinifySocketClient.webSocket = null;
                 }
-                statusMessage = Component.translatable("joinify.status.ws_error", safeMessage(error.getMessage()));
+                statusMessage = JoinifyTexts.tr("joinify.status.ws_error", safeMessage(error.getMessage()));
             });
             Joinify.LOGGER.warn("Joinify WS error: {}", error.toString());
         }

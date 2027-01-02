@@ -1,5 +1,6 @@
 package com.roguezyvorix.joinify.auth;
 
+import com.roguezyvorix.joinify.ui.JoinifyTexts;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.roguezyvorix.joinify.Joinify;
@@ -58,7 +59,12 @@ public final class AuthManager {
         }
 
         username = safe(minecraft.getUser().getName());
+        //? if >=1.20.1 {
         uuid = minecraft.getUser().getProfileId() == null ? "" : minecraft.getUser().getProfileId().toString();
+        //?} else {
+        /*var gp = minecraft.getUser().getGameProfile();
+        uuid = (gp == null || gp.getId() == null) ? "" : gp.getId().toString();*/
+        //?}
         accessToken = safe(minecraft.getUser().getAccessToken());
         provider = detectAuthlibInjector() ? PROVIDER_ELYBY : PROVIDER_MOJANG;
     }
@@ -233,10 +239,10 @@ public final class AuthManager {
 
     public static String getStatusLabel() {
         return switch (status) {
-            case CHECKING -> Component.translatable("joinify.auth.checking").getString();
-            case AUTHENTICATED -> Component.translatable(
+            case CHECKING -> JoinifyTexts.tr("joinify.auth.checking").getString();
+            case AUTHENTICATED -> JoinifyTexts.tr(
                     PROVIDER_MOJANG.equals(provider) ? "joinify.auth.verified.mojang" : "joinify.auth.verified.elyby").getString();
-            case OFFLINE_UNVERIFIED -> Component.translatable("joinify.auth.unverified").getString();
+            case OFFLINE_UNVERIFIED -> JoinifyTexts.tr("joinify.auth.unverified").getString();
         };
     }
 

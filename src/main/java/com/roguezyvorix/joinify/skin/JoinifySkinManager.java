@@ -82,6 +82,13 @@ public final class JoinifySkinManager {
         } catch (IOException e) {
             return ValidationResult.error("joinify.skin.error.file");
         }
+        return validateAndEncodeBytes(bytes);
+    }
+
+    public static ValidationResult validateAndEncodeBytes(byte[] bytes) {
+        if (bytes == null || bytes.length <= 0 || bytes.length > MAX_PNG_BYTES) {
+            return ValidationResult.error("joinify.skin.error.size");
+        }
         if (!hasPngSignature(bytes)) {
             return ValidationResult.error("joinify.skin.error.format");
         }
@@ -157,7 +164,11 @@ public final class JoinifySkinManager {
 
         NativeImage image;
         try {
+            //? if <=1.18.2 {
+            /*image = NativeImage.read(new java.io.ByteArrayInputStream(bytes));*/
+            //?} else {
             image = NativeImage.read(bytes);
+            //?}
         } catch (IOException e) {
             return false;
         }
@@ -175,6 +186,8 @@ public final class JoinifySkinManager {
 
         //? if >=1.21.9 {
         Identifier textureId = Identifier.tryBuild(Joinify.MOD_ID, "skins/" + safePath);
+        //?} else if <=1.18.2 {
+        /*ResourceLocation textureId = new ResourceLocation(Joinify.MOD_ID, "skins/" + safePath);*/
         //?} else {
         /*ResourceLocation textureId = ResourceLocation.tryBuild(Joinify.MOD_ID, "skins/" + safePath);*/
         //?}

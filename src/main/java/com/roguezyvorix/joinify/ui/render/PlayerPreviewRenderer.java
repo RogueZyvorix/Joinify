@@ -3,7 +3,12 @@ package com.roguezyvorix.joinify.ui.render;
 import com.roguezyvorix.joinify.auth.AuthManager;
 import com.roguezyvorix.joinify.skin.JoinifySkinManager;
 import net.minecraft.client.Minecraft;
+//? if >=1.20.1 {
 import net.minecraft.client.gui.GuiGraphics;
+//?} else {
+/*import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.gui.GuiComponent;*/
+//?}
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.DefaultPlayerSkin;
@@ -28,7 +33,11 @@ public final class PlayerPreviewRenderer {
      * Uses standard InventoryScreen entity rendering when a local player exists.
      * Falls back to a flat 2D front skin when no player entity is available.
      */
+    //? if >=1.20.1 {
     public static void renderTitlePreview(GuiGraphics g, int centerX, int topY, int size) {
+    //?} else {
+    /*public static void renderTitlePreview(PoseStack g, int centerX, int topY, int size) {*/
+    //?}
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
         if (player != null) {
@@ -41,7 +50,11 @@ public final class PlayerPreviewRenderer {
     /**
      * Pause screen: 3D vanilla-like preview following the mouse.
      */
+    //? if >=1.20.1 {
     public static void renderPausePreview(GuiGraphics g, int centerX, int topY, int size, int mouseX, int mouseY) {
+    //?} else {
+    /*public static void renderPausePreview(PoseStack g, int centerX, int topY, int size, int mouseX, int mouseY) {*/
+    //?}
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
         if (player != null) {
@@ -54,7 +67,11 @@ public final class PlayerPreviewRenderer {
     /**
      * Wardrobe: 3D full preview, rotatable with drag yaw.
      */
+    //? if >=1.20.1 {
     public static void renderWardrobePreview(GuiGraphics g, int centerX, int topY, int size, int mouseX, int mouseY, float yawOffset, boolean dragging) {
+    //?} else {
+    /*public static void renderWardrobePreview(PoseStack g, int centerX, int topY, int size, int mouseX, int mouseY, float yawOffset, boolean dragging) {*/
+    //?}
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
         if (player != null) {
@@ -80,7 +97,11 @@ public final class PlayerPreviewRenderer {
      * When a local player exists, uses standard InventoryScreen entity rendering.
      * When no local player exists, falls back to a flat 2D front skin.
      */
+    //? if >=1.20.1 {
     public static void render(GuiGraphics g, int centerX, int topY, int size, int mouseX, int mouseY, float yawOffset) {
+    //?} else {
+    /*public static void render(PoseStack g, int centerX, int topY, int size, int mouseX, int mouseY, float yawOffset) {*/
+    //?}
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
         if (player != null) {
@@ -94,7 +115,11 @@ public final class PlayerPreviewRenderer {
      * Flat 2D front-facing skin preview (no mouse follow, no 3D rotation).
      * Used as a safe fallback when no live player entity is available.
      */
+    //? if >=1.20.1 {
     public static void renderFlatFront(GuiGraphics g, int centerX, int topY, int size) {
+    //?} else {
+    /*public static void renderFlatFront(PoseStack g, int centerX, int topY, int size) {*/
+    //?}
         TextureInfo texInfo = resolveSkinTexture();
         if (texInfo == null) {
             renderPlaceholder(g, centerX, topY, size);
@@ -113,7 +138,7 @@ public final class PlayerPreviewRenderer {
         int totalH = head + bodyH + legH;
 
         int pad = 4;
-        g.fill(centerX - bodyW / 2 - armW - pad, topY - pad, centerX + bodyW / 2 + armW + pad, topY + totalH + pad, 0x33202A33);
+        Draw.fill(g, centerX - bodyW / 2 - armW - pad, topY - pad, centerX + bodyW / 2 + armW + pad, topY + totalH + pad, 0x33202A33);
 
         blitSkinAny(g, texInfo, headX, headY, head, head, 8, 8, 8, 8, 64, 64);
         blitSkinAny(g, texInfo, headX - scale / 2, headY - scale / 2, head + scale, head + scale, 40, 8, 8, 8, 64, 64);
@@ -134,17 +159,27 @@ public final class PlayerPreviewRenderer {
                                     int u, int v, int regionW, int regionH, int texW, int texH) {
         g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, info.texture, x, y, (float) u, (float) v, w, h, regionW, regionH, texW, texH);
     }
-    //?} else {
+    //?} else if >=1.20.1 {
     /*private static void blitSkinAny(GuiGraphics g, TextureInfo info, int x, int y, int w, int h,
                                     int u, int v, int regionW, int regionH, int texW, int texH) {
         g.blit(info.texture, x, y, w, h, (float) u, (float) v, regionW, regionH, texW, texH);
+    }*/
+    //?} else {
+    /*private static void blitSkinAny(PoseStack g, TextureInfo info, int x, int y, int w, int h,
+                                    int u, int v, int regionW, int regionH, int texW, int texH) {
+        com.mojang.blaze3d.systems.RenderSystem.setShaderTexture(0, info.texture);
+        GuiComponent.blit(g, x, y, u, v, w, h, regionW, regionH, texW, texH);
     }*/
     //?}
 
     /**
      * Render the actual in-world player entity (3D, follows mouse) using the standard vanilla pipeline.
      */
+    //? if >=1.20.1 {
     public static void renderLivePlayer(GuiGraphics g, int centerX, int topY, int size, int mouseX, int mouseY, float yawOffset, LocalPlayer player) {
+    //?} else {
+    /*public static void renderLivePlayer(PoseStack g, int centerX, int topY, int size, int mouseX, int mouseY, float yawOffset, LocalPlayer player) {*/
+    //?}
         float yawRadians = yawOffset * ((float) Math.PI / 180.0f);
         float lookTargetX = (float) mouseX - (float) Math.sin(yawRadians) * 40.0f;
         float lookTargetY = (float) mouseY;
@@ -155,6 +190,10 @@ public final class PlayerPreviewRenderer {
         int x2 = centerX + size;
         int y2 = topY + size * 2 + 12;
         InventoryScreen.renderEntityInInventoryFollowsMouse(g, x1, y1, x2, y2, size, 0.0625f, lookTargetX, lookTargetY, player);
+        //?} else if <=1.18.2 {
+        /*float lookX = (float) centerX - lookTargetX;
+        float lookY = (float) (topY + size * 0.9f) - lookTargetY;
+        InventoryScreen.renderEntityInInventory(centerX, topY + size * 2, size, lookX, lookY, player);*/
         //?} else {
         /*float lookX = (float) centerX - lookTargetX;
         float lookY = (float) (topY + size * 0.9f) - lookTargetY;
@@ -218,6 +257,11 @@ public final class PlayerPreviewRenderer {
             return new TextureInfo(DefaultPlayerSkin.getDefaultTexture());
             //?} elif >=1.21.1 {
             /*return new TextureInfo(DefaultPlayerSkin.getDefaultTexture());*/
+            //?} else if <=1.18.2 {
+            /*if (mc.getUser() != null && mc.getUser().getGameProfile() != null && mc.getUser().getGameProfile().getId() != null) {
+                return new TextureInfo(DefaultPlayerSkin.getDefaultSkin(mc.getUser().getGameProfile().getId()));
+            }
+            return new TextureInfo(DefaultPlayerSkin.getDefaultSkin());*/
             //?} else {
             /*if (mc.getUser() != null && mc.getUser().getProfileId() != null) {
                 return new TextureInfo(DefaultPlayerSkin.getDefaultSkin(mc.getUser().getProfileId()));
@@ -229,7 +273,11 @@ public final class PlayerPreviewRenderer {
         return null;
     }
 
+    //? if >=1.20.1 {
     private static void renderPlaceholder(GuiGraphics g, int centerX, int topY, int size) {
+    //?} else {
+    /*private static void renderPlaceholder(PoseStack g, int centerX, int topY, int size) {*/
+    //?}
         int scale = Math.max(2, size / 16);
         int head = 8 * scale;
         int bodyW = 8 * scale;
@@ -241,11 +289,11 @@ public final class PlayerPreviewRenderer {
         int bodyY = headY + head;
         int c = 0xFF8B949E;
         int c2 = 0xFF6E7681;
-        g.fill(headX + scale, headY + scale, headX + head - scale, headY + head - scale, c);
-        g.fill(centerX - bodyW / 2, bodyY, centerX + bodyW / 2, bodyY + bodyH, c2);
-        g.fill(centerX - bodyW / 2 - armW, bodyY, centerX - bodyW / 2, bodyY + bodyH, c);
-        g.fill(centerX + bodyW / 2, bodyY, centerX + bodyW / 2 + armW, bodyY + bodyH, c);
-        g.fill(centerX - bodyW / 2, bodyY + bodyH, centerX, bodyY + bodyH + legH, c);
-        g.fill(centerX, bodyY + bodyH, centerX + bodyW / 2, bodyY + bodyH + legH, c2);
+        Draw.fill(g, headX + scale, headY + scale, headX + head - scale, headY + head - scale, c);
+        Draw.fill(g, centerX - bodyW / 2, bodyY, centerX + bodyW / 2, bodyY + bodyH, c2);
+        Draw.fill(g, centerX - bodyW / 2 - armW, bodyY, centerX - bodyW / 2, bodyY + bodyH, c);
+        Draw.fill(g, centerX + bodyW / 2, bodyY, centerX + bodyW / 2 + armW, bodyY + bodyH, c);
+        Draw.fill(g, centerX - bodyW / 2, bodyY + bodyH, centerX, bodyY + bodyH + legH, c);
+        Draw.fill(g, centerX, bodyY + bodyH, centerX + bodyW / 2, bodyY + bodyH + legH, c2);
     }
 }

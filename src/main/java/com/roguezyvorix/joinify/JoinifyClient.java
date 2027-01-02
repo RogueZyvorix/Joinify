@@ -1,15 +1,12 @@
 package com.roguezyvorix.joinify;
 
-import com.roguezyvorix.joinify.auth.AuthManager;
+//? if fabric {
 import com.roguezyvorix.joinify.client.JoinifyKeybinds;
-import com.roguezyvorix.joinify.net.WsTunnelManager;
-import com.roguezyvorix.joinify.net.JoinifyAutoHost;
-import com.roguezyvorix.joinify.net.JoinifySocketClient;
 import com.roguezyvorix.joinify.ui.screen.JoinifyScreen;
 import com.roguezyvorix.joinify.ui.toast.JoinifyToastManager;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
@@ -19,15 +16,12 @@ import net.minecraft.client.gui.screens.TitleScreen;
 import org.lwjgl.glfw.GLFW;
 
 public class JoinifyClient implements ClientModInitializer {
-    private static boolean inviteKeyWasDown = false;
-
     @Override
     public void onInitializeClient() {
-        JoinifyKeybinds.register();
-        JoinifySocketClient.init();
-        WsTunnelManager.init();
-        AuthManager.init();
+        JoinifyBootstrap.init();
+        KeyBindingHelper.registerKeyBinding(JoinifyKeybinds.OPEN);
 
+        //? if >=1.20.1 {
         HudRenderCallback.EVENT.register((guiGraphics, tickDelta) -> {
             Minecraft mc = Minecraft.getInstance();
             if (mc.options != null && mc.options.hideGui) {
@@ -40,6 +34,20 @@ public class JoinifyClient implements ClientModInitializer {
             int h = mc.getWindow().getGuiScaledHeight();
             JoinifyToastManager.render(guiGraphics, w, h);
         });
+        //?} else {
+        //HudRenderCallback.EVENT.register((matrixStack, tickDelta) -> {
+        //    Minecraft mc = Minecraft.getInstance();
+        //    if (mc.options != null && mc.options.hideGui) {
+        //        return;
+        //    }
+        //    if (mc.screen != null) {
+        //        return;
+        //    }
+        //    int w = mc.getWindow().getGuiScaledWidth();
+        //    int h = mc.getWindow().getGuiScaledHeight();
+        //    JoinifyToastManager.render(matrixStack, w, h);
+        //});
+        //?}
 
         ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
             ScreenEvents.afterRender(screen).register((scr, guiGraphics, mouseX, mouseY, tickDelta) -> {
@@ -59,14 +67,14 @@ public class JoinifyClient implements ClientModInitializer {
                 }
             });
             //?} else {
-            /*ScreenMouseEvents.afterMouseClick(screen).register((scr, mouseX, mouseY, button) -> {
-                JoinifyToastManager.handleClick(mouseX, mouseY, scr.width, scr.height);
-            });
-            ScreenKeyboardEvents.afterKeyPress(screen).register((scr, keyCode, scanCode, modifiers) -> {
-                if (keyCode == GLFW.GLFW_KEY_Y) {
-                    JoinifyToastManager.acceptInviteShortcut();
-                }
-            });*/
+            //ScreenMouseEvents.afterMouseClick(screen).register((scr, mouseX, mouseY, button) -> {
+            //    JoinifyToastManager.handleClick(mouseX, mouseY, scr.width, scr.height);
+            //});
+            //ScreenKeyboardEvents.afterKeyPress(screen).register((scr, keyCode, scanCode, modifiers) -> {
+            //    if (keyCode == GLFW.GLFW_KEY_Y) {
+            //        JoinifyToastManager.acceptInviteShortcut();
+            //    }
+            //});
             //?}
 
             if (screen instanceof TitleScreen) {
@@ -77,32 +85,21 @@ public class JoinifyClient implements ClientModInitializer {
                     }
                 });
                 //?} else {
-                /*ScreenKeyboardEvents.afterKeyPress(screen).register((currentScreen, keyCode, scanCode, modifiers) -> {
-                    if (JoinifyKeybinds.OPEN.matches(keyCode, scanCode)) {
-                        client.setScreen(new JoinifyScreen(currentScreen));
-                    }
-                });*/
+                //ScreenKeyboardEvents.afterKeyPress(screen).register((currentScreen, keyCode, scanCode, modifiers) -> {
+                //    if (JoinifyKeybinds.OPEN.matches(keyCode, scanCode)) {
+                //        client.setScreen(new JoinifyScreen(currentScreen));
+                //    }
+                //});
                 //?}
             }
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            JoinifyAutoHost.tickClient(client);
-            if (client.screen != null) {
-                inviteKeyWasDown = false;
-                return;
-            }
-            //? if >=1.21.11 {
-            boolean down = GLFW.glfwGetKey(client.getWindow().handle(), GLFW.GLFW_KEY_Y) == GLFW.GLFW_PRESS;
-            //?} else {
-            /*boolean down = GLFW.glfwGetKey(client.getWindow().getWindow(), GLFW.GLFW_KEY_Y) == GLFW.GLFW_PRESS;*/
-            //?}
-            if (down && !inviteKeyWasDown) {
-                JoinifyToastManager.acceptInviteShortcut();
-            }
-            inviteKeyWasDown = down;
+            JoinifyKeybinds.tick(client);
+            JoinifyBootstrap.clientTick(client);
         });
 
-        Joinify.LOGGER.info("Joinify client initialized ({})", Joinify.VERSION);
+        Joinify.LOGGER.info("Joinify client initialized ({} / fabric)", Joinify.VERSION);
     }
 }
+//?}

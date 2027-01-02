@@ -1,12 +1,19 @@
 package com.roguezyvorix.joinify.ui.screen;
 
+import com.roguezyvorix.joinify.ui.JoinifyTexts;
 import com.roguezyvorix.joinify.net.JoinifySocketClient;
 import com.roguezyvorix.joinify.net.WsTunnelManager;
 import com.roguezyvorix.joinify.ui.model.FriendEntry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
+//? if >=1.20.1 {
 import net.minecraft.client.gui.GuiGraphics;
+//?} else {
+/*import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.gui.GuiComponent;*/
+//?}
 import net.minecraft.network.chat.Component;
+import com.roguezyvorix.joinify.ui.render.Draw;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
@@ -66,7 +73,7 @@ public final class JoinifyPauseHostOverlay {
         if (mc.getSingleplayerServer().isPublished()) {
             step = 2;
             WsTunnelManager.setActiveLanPort(mc.getSingleplayerServer().getPort());
-            status = Component.translatable("joinify.status.host_already").getString();
+            status = JoinifyTexts.tr("joinify.status.host_already").getString();
         } else {
             step = 1;
             hostGameModeIndex = gameModeToIndex(mc.getSingleplayerServer().getDefaultGameType());
@@ -82,9 +89,13 @@ public final class JoinifyPauseHostOverlay {
         portFocused = false;
     }
 
+    //? if >=1.20.1 {
     public static void render(GuiGraphics g, Font font, int mouseX, int mouseY, int screenW, int screenH) {
+    //?} else {
+    /*public static void render(PoseStack g, Font font, int mouseX, int mouseY, int screenW, int screenH) {*/
+    //?}
         if (!open) return;
-        g.fill(0, 0, screenW, screenH, 0xB0000000);
+        Draw.fill(g, 0, 0, screenW, screenH, 0xB0000000);
         if (step == 1) {
             renderStep1(g, font, mouseX, mouseY, screenW, screenH);
         } else {
@@ -92,53 +103,61 @@ public final class JoinifyPauseHostOverlay {
         }
     }
 
+    //? if >=1.20.1 {
     private static void renderStep1(GuiGraphics g, Font font, int mouseX, int mouseY, int screenW, int screenH) {
+    //?} else {
+    /*private static void renderStep1(PoseStack g, Font font, int mouseX, int mouseY, int screenW, int screenH) {*/
+    //?}
         int modalW = 320;
         int modalH = 210;
         int x = (screenW - modalW) / 2;
         int y = (screenH - modalH) / 2;
         drawPanel(g, x, y, modalW, modalH);
 
-        g.drawString(font, Component.translatable("joinify.ui.host_world.title"), x + 10, y + 10, 0xFF2DD4A8, true);
-        g.drawString(font, Component.translatable("joinify.host.step1"), x + 10, y + 24, 0xFF9AA7B2, true);
+        Draw.drawString(g, font, JoinifyTexts.tr("joinify.ui.host_world.title"), x + 10, y + 10, 0xFF2DD4A8, true);
+        Draw.drawString(g, font, JoinifyTexts.tr("joinify.host.step1"), x + 10, y + 24, 0xFF9AA7B2, true);
 
         int rowY = y + 44;
         int labelX = x + 12;
         int valueX = x + 140;
 
-        g.drawString(font, Component.translatable("joinify.ui.host_world.game_mode"), labelX, rowY + 5, 0xFF9AA7B2, true);
-        drawButton(g, font, mouseX, mouseY, valueX, rowY, 160, 18, Component.translatable(gameModeKey(hostGameModeIndex)), false);
+        Draw.drawString(g, font, JoinifyTexts.tr("joinify.ui.host_world.game_mode"), labelX, rowY + 5, 0xFF9AA7B2, true);
+        drawButton(g, font, mouseX, mouseY, valueX, rowY, 160, 18, JoinifyTexts.tr(gameModeKey(hostGameModeIndex)), false);
 
         rowY += 28;
-        g.drawString(font, Component.translatable("joinify.ui.host_world.allow_cheats"), labelX, rowY + 5, 0xFF9AA7B2, true);
-        drawButton(g, font, mouseX, mouseY, valueX, rowY, 160, 18, hostAllowCheats ? Component.translatable("joinify.ui.on") : Component.translatable("joinify.ui.off"), false);
+        Draw.drawString(g, font, JoinifyTexts.tr("joinify.ui.host_world.allow_cheats"), labelX, rowY + 5, 0xFF9AA7B2, true);
+        drawButton(g, font, mouseX, mouseY, valueX, rowY, 160, 18, hostAllowCheats ? JoinifyTexts.tr("joinify.ui.on") : JoinifyTexts.tr("joinify.ui.off"), false);
 
         rowY += 28;
-        g.drawString(font, Component.translatable("joinify.ui.host_world.online_mode"), labelX, rowY + 5, 0xFF9AA7B2, true);
-        drawButton(g, font, mouseX, mouseY, valueX, rowY, 160, 18, hostOnlineMode ? Component.translatable("joinify.ui.online_mode.premium") : Component.translatable("joinify.ui.online_mode.offline"), false);
+        Draw.drawString(g, font, JoinifyTexts.tr("joinify.ui.host_world.online_mode"), labelX, rowY + 5, 0xFF9AA7B2, true);
+        drawButton(g, font, mouseX, mouseY, valueX, rowY, 160, 18, hostOnlineMode ? JoinifyTexts.tr("joinify.ui.online_mode.premium") : JoinifyTexts.tr("joinify.ui.online_mode.offline"), false);
 
         rowY += 28;
-        g.drawString(font, Component.translatable("joinify.ui.host_world.port"), labelX, rowY + 5, 0xFF9AA7B2, true);
+        Draw.drawString(g, font, JoinifyTexts.tr("joinify.ui.host_world.port"), labelX, rowY + 5, 0xFF9AA7B2, true);
         drawInput(g, font, valueX, rowY, 160, 18, hostPort, portFocused);
 
         if (status != null && !status.isEmpty()) {
-            g.drawString(font, trim(font, status, modalW - 24), x + 12, y + modalH - 48, statusError ? 0xFFFF6B6B : 0xFF9AA7B2, true);
+            Draw.drawString(g, font, trim(font, status, modalW - 24), x + 12, y + modalH - 48, statusError ? 0xFFFF6B6B : 0xFF9AA7B2, true);
         }
 
         int btnY = y + modalH - 28;
-        drawButton(g, font, mouseX, mouseY, x + 12, btnY, 90, 18, Component.translatable("joinify.ui.cancel"), false);
-        drawButton(g, font, mouseX, mouseY, x + modalW - 12 - 120, btnY, 120, 18, Component.translatable("joinify.host.start_and_invite"), false);
+        drawButton(g, font, mouseX, mouseY, x + 12, btnY, 90, 18, JoinifyTexts.tr("joinify.ui.cancel"), false);
+        drawButton(g, font, mouseX, mouseY, x + modalW - 12 - 120, btnY, 120, 18, JoinifyTexts.tr("joinify.host.start_and_invite"), false);
     }
 
+    //? if >=1.20.1 {
     private static void renderStep2(GuiGraphics g, Font font, int mouseX, int mouseY, int screenW, int screenH) {
+    //?} else {
+    /*private static void renderStep2(PoseStack g, Font font, int mouseX, int mouseY, int screenW, int screenH) {*/
+    //?}
         int modalW = Math.min(420, screenW - 40);
         int modalH = Math.min(320, screenH - 40);
         int x = (screenW - modalW) / 2;
         int y = (screenH - modalH) / 2;
         drawPanel(g, x, y, modalW, modalH);
 
-        g.drawString(font, Component.translatable("joinify.host.invite_title"), x + 10, y + 10, 0xFF2DD4A8, true);
-        g.drawString(font, Component.translatable("joinify.host.step2"), x + 10, y + 24, 0xFF9AA7B2, true);
+        Draw.drawString(g, font, JoinifyTexts.tr("joinify.host.invite_title"), x + 10, y + 10, 0xFF2DD4A8, true);
+        Draw.drawString(g, font, JoinifyTexts.tr("joinify.host.step2"), x + 10, y + 24, 0xFF9AA7B2, true);
 
         int searchY = y + 40;
         // Draw only the input background/border; the real EditBox widget renders the text.
@@ -146,7 +165,7 @@ public final class JoinifyPauseHostOverlay {
 
         int listTop = searchY + 24;
         int listBottom = y + modalH - 34;
-        g.fill(x + 10, listTop, x + modalW - 10, listBottom, 0xFF0D1117);
+        Draw.fill(g, x + 10, listTop, x + modalW - 10, listBottom, 0xFF0D1117);
         drawBorder(g, x + 10, listTop, modalW - 20, listBottom - listTop, 0xFF2A3440);
 
         List<FriendEntry> friends = JoinifySocketClient.getFriends();
@@ -159,42 +178,46 @@ public final class JoinifyPauseHostOverlay {
         }
 
         int rowY = listTop + 4;
-        rowY = renderFriendGroup(g, font, mouseX, mouseY, x + 12, rowY, modalW - 24, listBottom, Component.translatable("joinify.host.online"), online, true);
-        rowY = renderFriendGroup(g, font, mouseX, mouseY, x + 12, rowY + 2, modalW - 24, listBottom, Component.translatable("joinify.host.offline"), offline, false);
+        rowY = renderFriendGroup(g, font, mouseX, mouseY, x + 12, rowY, modalW - 24, listBottom, JoinifyTexts.tr("joinify.host.online"), online, true);
+        rowY = renderFriendGroup(g, font, mouseX, mouseY, x + 12, rowY + 2, modalW - 24, listBottom, JoinifyTexts.tr("joinify.host.offline"), offline, false);
 
         if (online.isEmpty() && offline.isEmpty()) {
-            g.drawString(font, Component.translatable("joinify.ui.no_friends"), x + 16, listTop + 8, 0xFF9AA7B2, true);
+            Draw.drawString(g, font, JoinifyTexts.tr("joinify.ui.no_friends"), x + 16, listTop + 8, 0xFF9AA7B2, true);
         }
 
         if (status != null && !status.isEmpty()) {
-            g.drawString(font, trim(font, status, modalW - 140), x + 12, y + modalH - 24, statusError ? 0xFFFF6B6B : 0xFF9AA7B2, true);
+            Draw.drawString(g, font, trim(font, status, modalW - 140), x + 12, y + modalH - 24, statusError ? 0xFFFF6B6B : 0xFF9AA7B2, true);
         }
 
-        drawButton(g, font, mouseX, mouseY, x + modalW - 12 - 70, y + modalH - 28, 70, 18, Component.translatable("joinify.host.done"), false);
+        drawButton(g, font, mouseX, mouseY, x + modalW - 12 - 70, y + modalH - 28, 70, 18, JoinifyTexts.tr("joinify.host.done"), false);
     }
 
+    //? if >=1.20.1 {
     private static int renderFriendGroup(GuiGraphics g, Font font, int mouseX, int mouseY, int x, int y, int w, int listBottom, Component label, List<FriendEntry> list, boolean online) {
+    //?} else {
+    /*private static int renderFriendGroup(PoseStack g, Font font, int mouseX, int mouseY, int x, int y, int w, int listBottom, Component label, List<FriendEntry> list, boolean online) {*/
+    //?}
         if (y > listBottom - 12) return y;
-        g.drawString(font, label, x, y, online ? 0xFF4ADE80 : 0xFF8B949E, true);
+        Draw.drawString(g, font, label, x, y, online ? 0xFF4ADE80 : 0xFF8B949E, true);
         y += 12;
         for (FriendEntry f : list) {
             if (y + 18 > listBottom) break;
             boolean hover = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + 18;
-            g.fill(x, y, x + w, y + 18, hover ? 0xFF1F2D36 : 0xFF151C24);
+            Draw.fill(g, x, y, x + w, y + 18, hover ? 0xFF1F2D36 : 0xFF151C24);
             int dot = online ? 0xFF4ADE80 : 0xFF8B949E;
-            g.fill(x + 4, y + 7, x + 8, y + 11, dot);
-            g.drawString(font, f.getName(), x + 14, y + 5, 0xFFE6EDF3, true);
+            Draw.fill(g, x + 4, y + 7, x + 8, y + 11, dot);
+            Draw.drawString(g, font, f.getName(), x + 14, y + 5, 0xFFE6EDF3, true);
 
             int plusX = x + w - 22;
             boolean plusHover = mouseX >= plusX && mouseX < plusX + 18 && mouseY >= y + 1 && mouseY < y + 17;
             int plusBg = !online ? 0xFF2A2F35 : (plusHover ? 0xFF2C6B5A : 0xFF22303A);
-            g.fill(plusX, y + 1, plusX + 18, y + 17, plusBg);
+            Draw.fill(g, plusX, y + 1, plusX + 18, y + 17, plusBg);
             drawBorder(g, plusX, y + 1, 18, 16, online ? 0xFF2DD4A8 : 0xFF555B61);
-            g.drawString(font, "+", plusX + 6, y + 5, online ? 0xFF2DD4A8 : 0xFF777E85, true);
+            Draw.drawString(g, font, "+", plusX + 6, y + 5, online ? 0xFF2DD4A8 : 0xFF777E85, true);
             y += 20;
         }
         if (list.isEmpty()) {
-            g.drawString(font, Component.literal("-"), x + 4, y, 0xFF6E7681, true);
+            Draw.drawString(g, font, JoinifyTexts.literal("-"), x + 4, y, 0xFF6E7681, true);
             y += 12;
         }
         return y;
@@ -267,7 +290,7 @@ public final class JoinifyPauseHostOverlay {
             if (isHover(mx, my, plusX, rowY + 1, 18, 16)) {
                 if (f.isOnline()) {
                     WsTunnelManager.sendHostInvite(f.getName());
-                    status = Component.translatable("joinify.status.invite_sending", f.getName()).getString();
+                    status = JoinifyTexts.tr("joinify.status.invite_sending", f.getName()).getString();
                     statusError = false;
                 }
                 return true;
@@ -280,7 +303,7 @@ public final class JoinifyPauseHostOverlay {
             if (rowY + 18 > listBottom) break;
             int plusX = x + 12 + (modalW - 24) - 22;
             if (isHover(mx, my, plusX, rowY + 1, 18, 16)) {
-                status = Component.translatable("joinify.status.friend_offline").getString();
+                status = JoinifyTexts.tr("joinify.status.friend_offline").getString();
                 statusError = true;
                 return true;
             }
@@ -292,14 +315,14 @@ public final class JoinifyPauseHostOverlay {
     private static void startHostingAndGoNext() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.getSingleplayerServer() == null) {
-            status = Component.translatable("joinify.status.host_no_world").getString();
+            status = JoinifyTexts.tr("joinify.status.host_no_world").getString();
             statusError = true;
             return;
         }
         if (mc.getSingleplayerServer().isPublished()) {
             WsTunnelManager.setActiveLanPort(mc.getSingleplayerServer().getPort());
             step = 2;
-            status = Component.translatable("joinify.status.host_already").getString();
+            status = JoinifyTexts.tr("joinify.status.host_already").getString();
             statusError = false;
             return;
         }
@@ -308,12 +331,12 @@ public final class JoinifyPauseHostOverlay {
         try {
             port = Integer.parseInt(hostPort == null ? "" : hostPort.trim());
         } catch (NumberFormatException e) {
-            status = Component.translatable("joinify.status.host_port_invalid").getString();
+            status = JoinifyTexts.tr("joinify.status.host_port_invalid").getString();
             statusError = true;
             return;
         }
         if (port < 1024 || port > 65535) {
-            status = Component.translatable("joinify.status.host_port_range").getString();
+            status = JoinifyTexts.tr("joinify.status.host_port_range").getString();
             statusError = true;
             return;
         }
@@ -326,14 +349,14 @@ public final class JoinifyPauseHostOverlay {
                 step = 2;
                 searchFocused = true;
                 portFocused = false;
-                status = Component.translatable("joinify.status.host_success", port).getString();
+                status = JoinifyTexts.tr("joinify.status.host_success", port).getString();
                 statusError = false;
             } else {
-                status = Component.translatable("joinify.status.host_failed_port", port).getString();
+                status = JoinifyTexts.tr("joinify.status.host_failed_port", port).getString();
                 statusError = true;
             }
         } catch (Exception e) {
-            status = Component.translatable("joinify.status.host_failed", String.valueOf(e.getMessage())).getString();
+            status = JoinifyTexts.tr("joinify.status.host_failed", String.valueOf(e.getMessage())).getString();
             statusError = true;
         }
     }
@@ -381,37 +404,53 @@ public final class JoinifyPauseHostOverlay {
         return 0;
     }
 
+    //? if >=1.20.1 {
     private static void drawPanel(GuiGraphics g, int x, int y, int w, int h) {
-        g.fill(x, y, x + w, y + h, 0xF0141A20);
-        g.fill(x, y, x + w, y + 1, 0xFF2DD4A8);
-        g.fill(x, y + h - 1, x + w, y + h, 0xFF2DD4A8);
-        g.fill(x, y, x + 1, y + h, 0xFF2DD4A8);
-        g.fill(x + w - 1, y, x + w, y + h, 0xFF2DD4A8);
+    //?} else {
+    /*private static void drawPanel(PoseStack g, int x, int y, int w, int h) {*/
+    //?}
+        Draw.fill(g, x, y, x + w, y + h, 0xF0141A20);
+        Draw.fill(g, x, y, x + w, y + 1, 0xFF2DD4A8);
+        Draw.fill(g, x, y + h - 1, x + w, y + h, 0xFF2DD4A8);
+        Draw.fill(g, x, y, x + 1, y + h, 0xFF2DD4A8);
+        Draw.fill(g, x + w - 1, y, x + w, y + h, 0xFF2DD4A8);
     }
 
+    //? if >=1.20.1 {
     private static void drawBorder(GuiGraphics g, int x, int y, int w, int h, int color) {
-        g.fill(x, y, x + w, y + 1, color);
-        g.fill(x, y + h - 1, x + w, y + h, color);
-        g.fill(x, y, x + 1, y + h, color);
-        g.fill(x + w - 1, y, x + w, y + h, color);
+    //?} else {
+    /*private static void drawBorder(PoseStack g, int x, int y, int w, int h, int color) {*/
+    //?}
+        Draw.fill(g, x, y, x + w, y + 1, color);
+        Draw.fill(g, x, y + h - 1, x + w, y + h, color);
+        Draw.fill(g, x, y, x + 1, y + h, color);
+        Draw.fill(g, x + w - 1, y, x + w, y + h, color);
     }
 
+    //? if >=1.20.1 {
     private static void drawButton(GuiGraphics g, Font font, int mouseX, int mouseY, int x, int y, int w, int h, Component label, boolean active) {
+    //?} else {
+    /*private static void drawButton(PoseStack g, Font font, int mouseX, int mouseY, int x, int y, int w, int h, Component label, boolean active) {*/
+    //?}
         boolean hover = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
         int bg = active ? 0xFF1E3A3A : (hover ? 0xFF2C3E4A : 0xFF22303A);
-        g.fill(x, y, x + w, y + h, bg);
+        Draw.fill(g, x, y, x + w, y + h, bg);
         drawBorder(g, x, y, w, h, active ? 0xFF2DD4A8 : 0xFF3A4552);
         int tw = font.width(label);
-        g.drawString(font, label, x + (w - tw) / 2, y + (h - 8) / 2, hover ? 0xFF2DD4A8 : 0xFFE6EDF3, true);
+        Draw.drawString(g, font, label, x + (w - tw) / 2, y + (h - 8) / 2, hover ? 0xFF2DD4A8 : 0xFFE6EDF3, true);
     }
 
+    //? if >=1.20.1 {
     private static void drawInput(GuiGraphics g, Font font, int x, int y, int w, int h, String value, boolean focused) {
+    //?} else {
+    /*private static void drawInput(PoseStack g, Font font, int x, int y, int w, int h, String value, boolean focused) {*/
+    //?}
         int border = focused ? 0xFF2DD4A8 : 0xFF3A4552;
-        g.fill(x, y, x + w, y + h, 0xFF0D1117);
+        Draw.fill(g, x, y, x + w, y + h, 0xFF0D1117);
         drawBorder(g, x, y, w, h, border);
         String shown = value == null ? "" : value;
         if (focused && System.currentTimeMillis() / 500 % 2 == 0) shown = shown + "_";
-        g.drawString(font, trim(font, shown, w - 8), x + 4, y + (h - 8) / 2, 0xFFE6EDF3, true);
+        Draw.drawString(g, font, trim(font, shown, w - 8), x + 4, y + (h - 8) / 2, 0xFFE6EDF3, true);
     }
 
     private static String trim(Font font, String text, int maxWidth) {

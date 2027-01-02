@@ -15,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -211,6 +212,90 @@ public final class JoinifySkinLibrary {
         if (!trimmed.isEmpty()) {
             entry.name = trimmed;
             save();
+        }
+    }
+
+    public static synchronized SkinEntry addSkinFromBase64(String id, String name, String base64, String model) {
+        ensureLoaded();
+        if (base64 == null || base64.isBlank()) return null;
+        JoinifySkinManager.ValidationResult vr = JoinifySkinManager.validateAndEncodeBytes(decodeBase64(base64));
+        if (!vr.valid) return null;
+
+        File dir = getSkinsDirectory();
+        if (!dir.exists() && !dir.mkdirs()) return null;
+
+        String safeId = (id == null || id.isBlank()) ? UUID.randomUUID().toString().replace("-", "") : sanitizeId(id);
+        String safeBase = sanitizeFileBase(name == null ? "skin" : name);
+        if (safeBase.isEmpty()) safeBase = "skin";
+        String fileName = safeBase + "-" + (safeId.length() > 8 ? safeId.substring(0, 8) : safeId) + ".png";
+        File target = new File(dir, fileName);
+        try {
+            Files.write(target.toPath(), decodeBase64(base64));
+        } catch (IOException e) {
+            Joinify.LOGGER.warn("Joinify wardrobe: gagal menulis skin dari server: {}", e.toString());
+            return null;
+        }
+
+        // replace existing same id
+        ENTRIES.removeIf(e -> safeId.equals(e.id));
+        String displayName = (name == null || name.trim().isEmpty()) ? "Skin" : name.trim();
+        SkinEntry entry = new SkinEntry(safeId, displayName, fileName, "slim".equalsIgnoreCase(model) ? "slim" : "default");
+        ENTRIES.add(0, entry);
+        save();
+        return entry;
+    }
+
+    public static synchronized void replaceFromServer(List<SkinEntry> serverSkins, String activeIdFromServer) {
+        ensureLoaded();
+        File dir = getSkinsDirectory();
+        if (!dir.exists()) dir.mkdirs();
+
+        List<SkinEntry> next = new ArrayList<>();
+        for (SkinEntry s : serverSkins) {
+            if (s == null || s.id == null || s.id.isBlank()) continue;
+            String safeId = sanitizeId(s.id);
+            String baseName = (s.name == null || s.name.trim().isEmpty()) ? "Skin" : s.name.trim();
+            String safeBase = sanitizeFileBase(baseName);
+            if (safeBase.isEmpty()) safeBase = "skin";
+            String fileName = safeBase + "-" + (safeId.length() > 8 ? safeId.substring(0, 8) : safeId) + ".png";
+
+            File target = new File(dir, fileName);
+            // s.fileName is used here as a carrier for base64 when coming from server sync
+            String base64 = s.fileName;
+            byte[] bytes = decodeBase64(base64);
+            JoinifySkinManager.ValidationResult vr = JoinifySkinManager.validateAndEncodeBytes(bytes);
+            if (!vr.valid) continue;
+            try {
+                Files.write(target.toPath(), bytes);
+            } catch (IOException e) {
+                continue;
+            }
+            next.add(new SkinEntry(safeId, baseName, fileName, "slim".equalsIgnoreCase(s.model) ? "slim" : "default"));
+        }
+
+        ENTRIES.clear();
+        ENTRIES.addAll(next);
+        activeSkinId = activeIdFromServer == null ? "" : sanitizeId(activeIdFromServer);
+        // if active id not present, clear
+        if (getById(activeSkinId) == null) {
+            activeSkinId = ENTRIES.isEmpty() ? "" : ENTRIES.get(0).id;
+        }
+        save();
+    }
+
+    private static String sanitizeId(String id) {
+        String raw = id == null ? "" : id.trim();
+        String cleaned = raw.replaceAll("[^a-zA-Z0-9_-]", "");
+        if (cleaned.isEmpty()) cleaned = UUID.randomUUID().toString().replace("-", "");
+        return cleaned.length() > 64 ? cleaned.substring(0, 64) : cleaned;
+    }
+
+    private static byte[] decodeBase64(String base64) {
+        if (base64 == null || base64.isBlank()) return new byte[0];
+        try {
+            return Base64.getDecoder().decode(base64.trim());
+        } catch (IllegalArgumentException e) {
+            return new byte[0];
         }
     }
 

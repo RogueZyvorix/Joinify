@@ -1,0 +1,22 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="MIT"
+issueTrackerURL="https://github.com/RogueZyvorix/Joinify/issues"
+
+[[mods]]
+modId="${id}"
+version="${version}"
+displayName="${name}"
+displayURL="https://github.com/RogueZyvorix/Joinify"
+logoFile="assets/joinify/icon.png"
+authors="RogueZyvorix"
+description='''
+A lightweight companion mod for real-time friends, chat, custom skins, and one-click multiplayer world hosting with Ely.by and Microsoft/Mojang authentication.
+'''
+
+[[dependencies.joinify]]
+modId="minecraft"
+mandatory=true
+versionRange="[${minecraft},)"
+ordering="NONE"
+side="CLIENT"
